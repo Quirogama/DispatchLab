@@ -4,6 +4,11 @@ spring:
     username: sa
     password:
     driver-class-name: org.h2.Driver
-  sql:
-    init:
-      mode: always
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+dispatchlab:
+  security:
+    anonymous-rate-limit: 1000
+    anonymous-rate-window-seconds: 60
+    max-concurrent-submissions: 100

@@ -153,6 +153,11 @@ node --test tests/dispatch-logic.test.mjs tests/metrics.test.mjs
 docker build --tag dispatchlab:ci .
 ```
 
+The Docker image build skips Maven tests because CI runs them separately. It
+caches Maven dependencies before copying application sources and uses the
+prebuilt Node runtime rather than installing Node/npm with `apt` during every
+image rebuild.
+
 The JavaScript suite can also be run through the project scripts:
 
 ```bash
@@ -190,6 +195,11 @@ Docker Compose. The JDBC repository is behind an interface so the storage
 boundary can evolve without changing the API or service layer. Tests use an
 isolated in-memory H2 database.
 
+Simulation jobs are cross-validated before submission: algorithms must be
+supported, depot coordinates must fit the selected grid, and idempotency keys
+may contain at most 128 characters. Reusing a key with a different payload
+returns `409 Conflict`.
+
 ## Distributed experiment jobs
 
 For repeatable benchmark execution outside the browser, submit a job:
@@ -211,6 +221,13 @@ The job lifecycle is `QUEUED -> RUNNING -> COMPLETED | FAILED`. PostgreSQL
 controls idempotency and worker claims, while RabbitMQ decouples submission
 from CPU-intensive execution. The Docker Compose stack starts two
 `simulation-worker` replicas by default.
+
+Jobs are persisted with a transactional outbox. A scheduled publisher sends
+outbox events with publisher confirmations and retries pending publication.
+Workers manually acknowledge RabbitMQ deliveries only after result persistence
+and job completion commit together. The system provides at-least-once delivery,
+bounded retries, stale-lease recovery, and a dead-letter queue; it does not claim
+exactly-once processing.
 
 See [the architecture guide](docs/ARCHITECTURE.md) and
 [ADR-001](docs/ADR-001-distributed-experiment-workers.md) for the concurrency,

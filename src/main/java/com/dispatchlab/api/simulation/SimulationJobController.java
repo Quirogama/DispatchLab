@@ -1,6 +1,7 @@
 package com.dispatchlab.api.simulation;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,7 +26,8 @@ public class SimulationJobController {
     @PostMapping
     public ResponseEntity<SimulationJobResponse> submit(
         @Valid @RequestBody SimulationJobRequest request,
-        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey
+        @RequestHeader(value = "Idempotency-Key", required = false)
+        @Size(max = 128) String idempotencyKey
     ) {
         var job = service.submit(request, idempotencyKey);
         return ResponseEntity.accepted()

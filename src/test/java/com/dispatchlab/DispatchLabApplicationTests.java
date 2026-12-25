@@ -8,10 +8,16 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.jdbc.core.JdbcTemplate;
+import com.dispatchlab.api.simulation.SimulationJobRepository;
+import com.dispatchlab.api.simulation.SimulationJob;
+import java.time.Instant;
 
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -26,6 +32,12 @@ class DispatchLabApplicationTests {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private SimulationJobRepository jobRepository;
 
     @MockBean
     private RabbitTemplate rabbitTemplate;
@@ -184,6 +196,108 @@ class DispatchLabApplicationTests {
         mockMvc.perform(get("/api/experiments").param("limit", "101"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.message").value("Limit must be between 1 and 100"));
+    }
+
+    @Test
+    void simulationJobsRejectOutOfGridDepots() throws Exception {
+        mockMvc.perform(post("/api/v1/simulation-jobs")
+                .contentType("application/json")
+                .content("""
+                    {
+                      "seed": 90210,
+                      "durationSeconds": 180,
+                      "courierCount": 6,
+                      "grid": {"columns": 15, "rows": 6},
+                      "depots": [{"x": 15, "y": 1}],
+                      "demandDelay": 34,
+                      "algorithms": ["independent"],
+                      "stepMilliseconds": 2000
+                    }
+                    """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("Depot coordinates must be inside the simulation grid"));
+    }
+
+    @Test
+    void sameIdempotencyKeyRequiresTheSamePayload() throws Exception {
+        var firstPayload = """
+            {
+              "seed": 90210,
+              "durationSeconds": 180,
+              "courierCount": 6,
+              "grid": {"columns": 15, "rows": 6},
+              "depots": [{"x": 1, "y": 1}],
+              "demandDelay": 34,
+              "algorithms": ["independent"],
+              "stepMilliseconds": 2000
+            }
+            """;
+        var secondPayload = firstPayload.replace("\"courierCount\": 6", "\"courierCount\": 7");
+
+        mockMvc.perform(post("/api/v1/simulation-jobs")
+                .header("Idempotency-Key", "conflict-test")
+                .contentType("application/json")
+                .content(firstPayload))
+            .andExpect(status().isAccepted());
+
+        mockMvc.perform(post("/api/v1/simulation-jobs")
+                .header("Idempotency-Key", "conflict-test")
+                .contentType("application/json")
+                .content(secondPayload))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value("Idempotency-Key was already used with a different request"));
+    }
+
+    @Test
+    void simulationJobSubmissionAlsoCreatesAnOutboxEvent() throws Exception {
+        var payload = """
+            {
+              "seed": 90210,
+              "durationSeconds": 180,
+              "courierCount": 6,
+              "grid": {"columns": 15, "rows": 6},
+              "depots": [{"x": 1, "y": 1}],
+              "demandDelay": 34,
+              "algorithms": ["independent"],
+              "stepMilliseconds": 2000
+            }
+            """;
+
+        mockMvc.perform(post("/api/v1/simulation-jobs")
+                .header("Idempotency-Key", "outbox-test")
+                .contentType("application/json")
+                .content(payload))
+            .andExpect(status().isAccepted());
+
+        Integer outboxCount = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM simulation_outbox WHERE status = 'PENDING'",
+            Integer.class
+        );
+        org.junit.jupiter.api.Assertions.assertTrue(outboxCount != null && outboxCount >= 1);
+    }
+
+    @Test
+    void concurrentWorkerClaimsOnlyAllowOneWorker() {
+        var now = Instant.now();
+        var id = UUID.randomUUID();
+        jobRepository.saveWithOutbox(new SimulationJob(
+            id,
+            "claim-test",
+            90210,
+            180,
+            6,
+            "{}",
+            "QUEUED",
+            null,
+            0,
+            null,
+            null,
+            now,
+            now
+        ));
+
+        assertTrue(jobRepository.claim(id, "worker-a"));
+        assertFalse(jobRepository.claim(id, "worker-b"));
     }
 
     @Test

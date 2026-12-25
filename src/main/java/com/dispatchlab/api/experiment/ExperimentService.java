@@ -64,38 +64,49 @@ public class ExperimentService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Experiment not found"));
     }
 
-    private void validateResults(CreateExperimentRequest request) {
-        request.results().forEach(result -> {
-            if (!SUPPORTED_ALGORITHMS.contains(result.algorithm())) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Unsupported dispatch algorithm: " + result.algorithm()
-                );
-            }
-            if (result.couriers() != request.courierCount()) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Result courier count must match the experiment courier count"
-                );
-            }
-            if (result.waiting() > result.pending()) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Waiting requests cannot exceed pending requests"
-                );
-            }
-            if (result.delivered() > result.assigned()) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Delivered requests cannot exceed assigned requests"
-                );
-            }
-            if (result.serviceLevel() > 100 || result.utilization() > 100 || result.rating() > 5) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Result percentages must be <= 100 and rating must be <= 5"
-                );
-            }
+    public void validateResults(ExperimentResponse experiment) {
+        if (experiment.courierCount() < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Courier count must be at least 1");
+        }
+        experiment.results().forEach(result -> {
+            validateResult(result, experiment.courierCount());
         });
+    }
+
+    private void validateResults(CreateExperimentRequest request) {
+        request.results().forEach(result -> validateResult(result, request.courierCount()));
+    }
+
+    private void validateResult(ExperimentResultRequest result, int courierCount) {
+        if (!SUPPORTED_ALGORITHMS.contains(result.algorithm())) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Unsupported dispatch algorithm: " + result.algorithm()
+            );
+        }
+        if (result.couriers() != courierCount) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Result courier count must match the experiment courier count"
+            );
+        }
+        if (result.waiting() > result.pending()) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Waiting requests cannot exceed pending requests"
+            );
+        }
+        if (result.delivered() > result.assigned()) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Delivered requests cannot exceed assigned requests"
+            );
+        }
+        if (result.serviceLevel() > 100 || result.utilization() > 100 || result.rating() > 5) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Result percentages must be <= 100 and rating must be <= 5"
+            );
+        }
     }
 }

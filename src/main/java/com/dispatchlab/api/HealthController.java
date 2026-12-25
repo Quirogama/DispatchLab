@@ -7,6 +7,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.AmqpException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -14,9 +16,11 @@ import org.springframework.http.ResponseEntity;
 @RequestMapping("/api/health")
 public class HealthController {
     private final JdbcTemplate jdbcTemplate;
+    private final RabbitTemplate rabbitTemplate;
 
-    public HealthController(JdbcTemplate jdbcTemplate) {
+    public HealthController(JdbcTemplate jdbcTemplate, RabbitTemplate rabbitTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+        this.rabbitTemplate = rabbitTemplate;
     }
 
     @GetMapping
@@ -28,10 +32,21 @@ public class HealthController {
     public ResponseEntity<Map<String, String>> readiness() {
         try {
             jdbcTemplate.queryForObject("SELECT 1", Integer.class);
-            return ResponseEntity.ok(Map.of("status", "READY", "database", "UP"));
+            rabbitTemplate.execute(channel -> {
+                channel.isOpen();
+                return null;
+            });
+            return ResponseEntity.ok(Map.of(
+                "status", "READY",
+                "database", "UP",
+                "rabbitmq", "UP"
+            ));
         } catch (DataAccessException exception) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(Map.of("status", "NOT_READY", "database", "DOWN"));
+        } catch (AmqpException exception) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("status", "NOT_READY", "database", "UP", "rabbitmq", "DOWN"));
         }
     }
 }

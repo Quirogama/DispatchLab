@@ -22,6 +22,9 @@ service wrapper are represented in one runnable application.
 | Telemetry | Delivered, queued, weighted route cost, service level, average pickup time, pickup ETA, P95 delivery time, and fleet utilization | `static/simulator.html`, `static/app.js`, `static/metrics.js` |
 | Experiments | Record a run or benchmark all policies; compare delivery, time, distance, fleet throughput, and rating | `static/app.js` |
 | Service/API | Spring Boot serves static resources, exposes health, and stores experiment results through a validated API | `api/HealthController.java`, `api/experiment/ExperimentController.java` |
+| API validation | Cross-field checks reject unsupported algorithms and depots outside the configured grid | `api/simulation/SimulationJobService.java`, `api/experiment/ExperimentService.java` |
+| Job submission | Bounded idempotency keys reject conflicting reuse with `409 Conflict` | `api/simulation/SimulationJobService.java` |
+| Reliability | Transactional outbox, worker leases, manual acknowledgments, retry and dead-letter queues | `api/simulation/SimulationOutboxPublisher.java`, `api/simulation/SimulationWorker.java` |
 | Packaging | Maven build and Docker Compose launcher | `pom.xml`, `Dockerfile`, `docker-compose.yml`, `run.bat` |
 
 ## Architecture and data flow
@@ -123,6 +126,9 @@ many times slower than clear roads while keeping deliveries possible.
    on slower devices. A worker or incremental benchmark would scale better.
 6. The browser simulation is still client-side; only graph, policy-ordering,
    and metric calculations are covered by focused JavaScript tests.
+7. The public API has no authentication, ownership model, or application-level
+   abuse limiting. It is suitable for demonstration and controlled use, not
+   shared production workloads.
 
 ## Suggested project extension plan
 

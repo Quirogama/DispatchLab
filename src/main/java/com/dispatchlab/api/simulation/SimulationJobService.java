@@ -2,36 +2,46 @@ package com.dispatchlab.api.simulation;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class SimulationJobService {
+    private static final Set<String> SUPPORTED_ALGORITHMS = Set.of(
+        "first_available",
+        "independent",
+        "self_selection",
+        "traffic",
+        "nearest"
+    );
+
     private final SimulationJobRepository repository;
-    private final RabbitTemplate rabbitTemplate;
     private final ObjectMapper objectMapper;
 
     public SimulationJobService(
         SimulationJobRepository repository,
-        RabbitTemplate rabbitTemplate,
         ObjectMapper objectMapper
     ) {
         this.repository = repository;
-        this.rabbitTemplate = rabbitTemplate;
         this.objectMapper = objectMapper;
     }
 
+    @Transactional
     public SimulationJobResponse submit(SimulationJobRequest request, String idempotencyKey) {
+        validateRequest(request);
         if (idempotencyKey != null) {
-            var existing = repository.findByIdempotencyKey(idempotencyKey);
-            if (existing.isPresent()) {
-                return toResponse(existing.get());
+            if (idempotencyKey.isBlank() || idempotencyKey.length() > 128) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Idempotency-Key must contain between 1 and 128 characters"
+                );
             }
         }
 
@@ -40,6 +50,19 @@ public class SimulationJobService {
             requestJson = objectMapper.writeValueAsString(request);
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Could not serialize simulation job", exception);
+        }
+
+        if (idempotencyKey != null) {
+            var existing = repository.findByIdempotencyKey(idempotencyKey);
+            if (existing.isPresent()) {
+                if (!existing.get().requestJson().equals(requestJson)) {
+                    throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Idempotency-Key was already used with a different request"
+                    );
+                }
+                return toResponse(existing.get());
+            }
         }
 
         var now = Instant.now();
@@ -60,19 +83,20 @@ public class SimulationJobService {
         );
 
         try {
-            repository.save(job);
+            repository.saveWithOutbox(job);
         } catch (DuplicateKeyException exception) {
             if (idempotencyKey == null) throw exception;
-            return repository.findByIdempotencyKey(idempotencyKey)
-                .map(this::toResponse)
+            var existing = repository.findByIdempotencyKey(idempotencyKey)
                 .orElseThrow(() -> exception);
+            if (!existing.requestJson().equals(requestJson)) {
+                throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Idempotency-Key was already used with a different request"
+                );
+            }
+            return toResponse(existing);
         }
 
-        rabbitTemplate.convertAndSend(
-            SimulationRabbitConfig.EXCHANGE,
-            SimulationRabbitConfig.ROUTING_KEY,
-            job.id().toString()
-        );
         return toResponse(job);
     }
 
@@ -92,5 +116,20 @@ public class SimulationJobService {
             job.createdAt(),
             job.updatedAt()
         );
+    }
+
+    private void validateRequest(SimulationJobRequest request) {
+        if (request.algorithms().stream().anyMatch(algorithm -> !SUPPORTED_ALGORITHMS.contains(algorithm))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported dispatch algorithm");
+        }
+
+        for (var depot : request.depots()) {
+            if (depot.x() >= request.grid().columns() || depot.y() >= request.grid().rows()) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Depot coordinates must be inside the simulation grid"
+                );
+            }
+        }
     }
 }
