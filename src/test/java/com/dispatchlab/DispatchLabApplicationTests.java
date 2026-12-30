@@ -292,12 +292,101 @@ class DispatchLabApplicationTests {
             0,
             null,
             null,
+            0,
             now,
             now
         ));
 
         assertTrue(jobRepository.claim(id, "worker-a"));
         assertFalse(jobRepository.claim(id, "worker-b"));
+    }
+
+    @Test
+    void staleWorkerCannotCompleteAfterLeaseReclamation() {
+        var now = Instant.now();
+        var id = UUID.randomUUID();
+        var experimentId = UUID.randomUUID();
+        jdbcTemplate.update(
+            """
+            INSERT INTO experiments (id, seed, duration_seconds, courier_count, created_at, results_json)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            experimentId.toString(),
+            90210,
+            180,
+            6,
+            java.sql.Timestamp.from(now),
+            "[]"
+        );
+        jobRepository.saveWithOutbox(new SimulationJob(
+            id,
+            "lease-fence-test",
+            90210,
+            180,
+            6,
+            "{}",
+            "QUEUED",
+            null,
+            0,
+            null,
+            null,
+            0,
+            now,
+            now
+        ));
+
+        assertTrue(jobRepository.claim(id, "worker-a"));
+        var firstLease = jobRepository.findById(id).orElseThrow();
+        jdbcTemplate.update(
+            "UPDATE simulation_jobs SET updated_at = ? WHERE id = ?",
+            java.sql.Timestamp.from(Instant.now().minusSeconds(3600)),
+            id.toString()
+        );
+        assertTrue(jobRepository.claim(id, "worker-b"));
+        var secondLease = jobRepository.findById(id).orElseThrow();
+
+        assertFalse(jobRepository.completeIfLease(
+            id,
+            experimentId,
+            firstLease.leaseEpoch()
+        ));
+        assertTrue(jobRepository.completeIfLease(
+            id,
+            experimentId,
+            secondLease.leaseEpoch()
+        ));
+    }
+
+    @Test
+    void outboxClaimOnlyAllowsOnePublisher() {
+        var now = Instant.now();
+        var id = UUID.randomUUID();
+        jobRepository.saveWithOutbox(new SimulationJob(
+            id,
+            "outbox-claim-test",
+            90210,
+            180,
+            6,
+            "{}",
+            "QUEUED",
+            null,
+            0,
+            null,
+            null,
+            0,
+            now,
+            now
+        ));
+
+        var eventId = jdbcTemplate.queryForObject(
+            "SELECT id FROM simulation_outbox WHERE job_id = ?",
+            String.class,
+            id.toString()
+        );
+        var outboxId = UUID.fromString(eventId);
+
+        assertTrue(jobRepository.claimOutbox(outboxId, "publisher-a"));
+        assertFalse(jobRepository.claimOutbox(outboxId, "publisher-b"));
     }
 
     @Test

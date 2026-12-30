@@ -34,9 +34,9 @@ public class JdbcSimulationJobRepository implements SimulationJobRepository {
                 """
                 INSERT INTO simulation_jobs (
                     id, idempotency_key, seed, duration_seconds, courier_count, request_json,
-                    status, worker_id, attempt_count, error_message, result_experiment_id,
+                    status, worker_id, attempt_count, error_message, result_experiment_id, lease_epoch,
                     created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 job.id().toString(),
                 job.idempotencyKey(),
@@ -49,6 +49,7 @@ public class JdbcSimulationJobRepository implements SimulationJobRepository {
                 job.attemptCount(),
                 job.errorMessage(),
                 job.resultExperimentId() == null ? null : job.resultExperimentId().toString(),
+                job.leaseEpoch(),
                 Timestamp.from(job.createdAt()),
                 Timestamp.from(job.updatedAt())
             );
@@ -84,6 +85,7 @@ public class JdbcSimulationJobRepository implements SimulationJobRepository {
             SET status = 'RUNNING',
                 worker_id = ?,
                 attempt_count = attempt_count + 1,
+                lease_epoch = lease_epoch + 1,
                 updated_at = ?
             WHERE id = ?
               AND (
@@ -117,6 +119,27 @@ public class JdbcSimulationJobRepository implements SimulationJobRepository {
             Timestamp.from(Instant.now()),
             id.toString()
         );
+    }
+
+    @Override
+    public boolean completeIfLease(UUID id, UUID experimentId, int leaseEpoch) {
+        int updated = jdbcTemplate.update(
+            """
+            UPDATE simulation_jobs
+            SET status = 'COMPLETED',
+                result_experiment_id = ?,
+                error_message = NULL,
+                updated_at = ?
+            WHERE id = ?
+              AND status = 'RUNNING'
+              AND lease_epoch = ?
+            """,
+            experimentId.toString(),
+            Timestamp.from(Instant.now()),
+            id.toString(),
+            leaseEpoch
+        );
+        return updated == 1;
     }
 
     @Override
@@ -159,7 +182,11 @@ public class JdbcSimulationJobRepository implements SimulationJobRepository {
         return jdbcTemplate.query(
             """
             SELECT * FROM simulation_outbox
-            WHERE status = 'PENDING' AND available_at <= ?
+            WHERE (
+                status = 'PENDING'
+                OR (status = 'CLAIMED' AND claimed_at <= ?)
+              )
+              AND available_at <= ?
             ORDER BY created_at
             LIMIT ?
             """,
@@ -177,8 +204,47 @@ public class JdbcSimulationJobRepository implements SimulationJobRepository {
                     ? null
                     : resultSet.getTimestamp("published_at").toInstant()
             ),
+            Timestamp.from(Instant.now().minusSeconds(300)),
             Timestamp.from(Instant.now()),
             limit
+        );
+    }
+
+    @Override
+    public boolean claimOutbox(UUID outboxId, String publisherId) {
+        int updated = jdbcTemplate.update(
+            """
+            UPDATE simulation_outbox
+            SET status = 'CLAIMED',
+                claimed_at = ?,
+                claimed_by = ?
+            WHERE id = ?
+              AND (
+                status = 'PENDING'
+                OR (status = 'CLAIMED' AND claimed_at <= ?)
+              )
+            """,
+            Timestamp.from(Instant.now()),
+            publisherId,
+            outboxId.toString(),
+            Timestamp.from(Instant.now().minusSeconds(300))
+        );
+        return updated == 1;
+    }
+
+    @Override
+    public int reclaimStaleOutbox(int leaseSeconds) {
+        return jdbcTemplate.update(
+            """
+            UPDATE simulation_outbox
+            SET status = 'PENDING',
+                claimed_at = NULL,
+                claimed_by = NULL,
+                available_at = ?
+            WHERE status = 'CLAIMED' AND claimed_at <= ?
+            """,
+            Timestamp.from(Instant.now()),
+            Timestamp.from(Instant.now().minusSeconds(leaseSeconds))
         );
     }
 
@@ -226,7 +292,10 @@ public class JdbcSimulationJobRepository implements SimulationJobRepository {
             UPDATE simulation_outbox
             SET attempt_count = attempt_count + 1,
                 available_at = ?,
-                last_error = ?
+                last_error = ?,
+                status = 'PENDING',
+                claimed_at = NULL,
+                claimed_by = NULL
             WHERE id = ?
             """,
             Timestamp.from(Instant.now().plusSeconds(5)),
@@ -255,6 +324,7 @@ public class JdbcSimulationJobRepository implements SimulationJobRepository {
             SET status = 'QUEUED',
                 worker_id = NULL,
                 error_message = 'Worker lease expired',
+                lease_epoch = lease_epoch + 1,
                 updated_at = ?
             WHERE status = 'RUNNING'
               AND updated_at <= ?
@@ -319,6 +389,45 @@ public class JdbcSimulationJobRepository implements SimulationJobRepository {
     }
 
     @Override
+    public boolean retryOrFailIfLease(UUID id, String errorMessage, int maxAttempts, int leaseEpoch) {
+        var job = findById(id).orElse(null);
+        if (job == null || job.leaseEpoch() != leaseEpoch) return false;
+
+        if (job.attemptCount() >= maxAttempts) {
+            int updated = jdbcTemplate.update(
+                """
+                UPDATE simulation_jobs
+                SET status = 'FAILED',
+                    error_message = ?,
+                    updated_at = ?
+                WHERE id = ? AND status = 'RUNNING' AND lease_epoch = ?
+                """,
+                errorMessage,
+                Timestamp.from(Instant.now()),
+                id.toString(),
+                leaseEpoch
+            );
+            return updated == 1;
+        }
+
+        int updated = jdbcTemplate.update(
+            """
+            UPDATE simulation_jobs
+            SET status = 'QUEUED',
+                worker_id = NULL,
+                error_message = ?,
+                updated_at = ?
+            WHERE id = ? AND status = 'RUNNING' AND lease_epoch = ?
+            """,
+            errorMessage,
+            Timestamp.from(Instant.now()),
+            id.toString(),
+            leaseEpoch
+        );
+        return false;
+    }
+
+    @Override
     public int countByStatus(String status) {
         return jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM simulation_jobs WHERE status = ?",
@@ -341,6 +450,7 @@ public class JdbcSimulationJobRepository implements SimulationJobRepository {
             resultSet.getInt("attempt_count"),
             resultSet.getString("error_message"),
             resultExperimentId == null ? null : UUID.fromString(resultExperimentId),
+            resultSet.getInt("lease_epoch"),
             resultSet.getTimestamp("created_at").toInstant(),
             resultSet.getTimestamp("updated_at").toInstant()
         );

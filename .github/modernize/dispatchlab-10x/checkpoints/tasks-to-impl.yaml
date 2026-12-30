@@ -1,0 +1,55 @@
+metadata:
+  generated: "2026-12-29"
+  source_tasks: ".github/modernize/dispatchlab-10x/plan.md"
+  last_updated: "2026-12-29"
+summary:
+  total_tasks: 37
+  completed_tasks: 37
+  in_progress_tasks: 0
+  pending_tasks: 0
+  completion_percentage: 100.0
+tasks: []
+pending_tasks: []
+untracked_changes: []
+traceability_chain:
+  - chain_id: "TRACE-001"
+    requirement: "REQ-001,REQ-002,REQ-003"
+    plan_item: "1.1"
+    tasks: ["T004","T005","T007"]
+    files:
+      - "src/main/resources/static/simulation-engine.js"
+      - "src/main/resources/static/app.js"
+      - "scripts/run-simulation.mjs"
+    status: "complete"
+  - chain_id: "TRACE-002"
+    requirement: "REQ-008,REQ-009"
+    plan_item: "4.1"
+    tasks: ["T013","T014","T015","T016","T017","T018"]
+    files:
+      - "src/main/resources/db/migration/V3__distributed_reliability.sql"
+      - "src/main/java/com/dispatchlab/api/simulation/SimulationWorker.java"
+      - "src/main/java/com/dispatchlab/api/simulation/JdbcSimulationJobRepository.java"
+    status: "complete"
+  - chain_id: "TRACE-003"
+    requirement: "REQ-010,REQ-011"
+    plan_item: "5.1"
+    tasks: ["T019","T020","T021","T022"]
+    files:
+      - "src/main/java/com/dispatchlab/api/simulation/SimulationOutboxPublisher.java"
+      - "src/main/resources/db/migration/V3__distributed_reliability.sql"
+    status: "complete"
+  - chain_id: "TRACE-004"
+    requirement: "REQ-018,REQ-020"
+    plan_item: "8.1"
+    tasks: ["T033","T034","T035","T036","T037"]
+    files:
+      - "package.json"
+      - "pom.xml"
+      - "Dockerfile"
+    status: "complete"
+validation:
+  passed: true
+  errors: []
+  warnings:
+    - "Testcontainers suite remains environment-skipped in this host."
+  blocking_issues: []

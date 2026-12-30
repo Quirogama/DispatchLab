@@ -15,7 +15,8 @@ import com.rabbitmq.client.Channel;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.messaging.handler.annotation.Header;
 
 import java.io.File;
@@ -24,6 +25,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -42,6 +44,7 @@ public class SimulationWorker {
     private final long timeoutSeconds;
     private final int maxAttempts;
     private final RabbitTemplate rabbitTemplate;
+    private final TransactionTemplate transactionTemplate;
 
     public SimulationWorker(
         SimulationJobRepository jobRepository,
@@ -51,7 +54,8 @@ public class SimulationWorker {
         MeterRegistry meterRegistry,
         RabbitTemplate rabbitTemplate,
         @Value("${dispatchlab.simulation.timeout-seconds:300}") long timeoutSeconds,
-        @Value("${dispatchlab.simulation.max-attempts:3}") int maxAttempts
+        @Value("${dispatchlab.simulation.max-attempts:3}") int maxAttempts,
+        PlatformTransactionManager transactionManager
     ) throws Exception {
         this.jobRepository = jobRepository;
         this.experimentRepository = experimentRepository;
@@ -63,6 +67,7 @@ public class SimulationWorker {
         this.timeoutSeconds = timeoutSeconds;
         this.maxAttempts = maxAttempts;
         this.rabbitTemplate = rabbitTemplate;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     @RabbitListener(
@@ -70,7 +75,6 @@ public class SimulationWorker {
         ackMode = "MANUAL",
         concurrency = "1-2"
     )
-    @Transactional
     public void execute(
         String jobId,
         Channel channel,
@@ -86,9 +90,11 @@ public class SimulationWorker {
             return;
         }
 
+        AtomicInteger leaseEpoch = new AtomicInteger(-1);
         try {
             var job = jobRepository.findById(id)
                 .orElseThrow(() -> new IllegalStateException("Claimed simulation job was not found"));
+            leaseEpoch.set(job.leaseEpoch());
             var request = objectMapper.readValue(job.requestJson(), SimulationJobRequest.class);
             var results = runNode(request);
             var experiment = new ExperimentResponse(
@@ -100,17 +106,36 @@ public class SimulationWorker {
                 results
             );
             experimentService.validateResults(experiment);
-            experimentRepository.save(experiment);
-            jobRepository.complete(id, experiment.id());
+            transactionTemplate.executeWithoutResult(status -> {
+                experimentRepository.save(experiment);
+                if (!jobRepository.completeIfLease(id, experiment.id(), leaseEpoch.get())) {
+                    status.setRollbackOnly();
+                    throw new IllegalStateException("Simulation job lease changed before completion");
+                }
+            });
             completedJobs.increment();
             channel.basicAck(deliveryTag, false);
             LOGGER.info("Simulation job completed");
         } catch (Exception exception) {
             failedJobs.increment();
-            boolean terminal = jobRepository.retryOrFail(
+            var current = jobRepository.findById(id).orElse(null);
+            if (current == null ||
+                current.status().equals("COMPLETED") ||
+                !current.status().equals("RUNNING") ||
+                current.leaseEpoch() != leaseEpoch.get()) {
+                try {
+                    channel.basicAck(deliveryTag, false);
+                } catch (Exception ackException) {
+                    LOGGER.error("Could not acknowledge stale or completed simulation job", ackException);
+                }
+                LOGGER.warn("Simulation job no longer owned by this worker; stale processing acknowledged");
+                return;
+            }
+            boolean terminal = jobRepository.retryOrFailIfLease(
                 id,
                 truncate(exception.getMessage()),
-                maxAttempts
+                maxAttempts,
+                leaseEpoch.get()
             );
             if (terminal) {
                 rabbitTemplate.convertAndSend(

@@ -10,6 +10,7 @@ import {
 
 const COURIER_SPEED = 0.1;
 export const DEFAULT_DEMAND_DELAY_SECONDS = 45;
+export const SIMULATION_STEP_MILLISECONDS = 2000;
 const TRAFFIC_CHANGE_INTERVAL_SECONDS = 24;
 const TRAFFIC_RESPONSE_SECONDS = 8;
 const TRAFFIC_SPEED_EXPONENT = 1.6;
@@ -17,10 +18,25 @@ const DEFAULT_NAMES = ['Maya', 'Leo', 'Nora', 'Sam', 'Iris', 'Alex', 'Zoe', 'Noa
 const DEFAULT_COLORS = ['#e5684c', '#f09b52', '#c94f59'];
 
 export function createRandom(seed) {
-  let value = Number(seed) >>> 0;
+  let value;
+  if (typeof seed === 'bigint') {
+    value = seed & 0xffffffffffffffffn;
+  } else if (typeof seed === 'number' && Number.isFinite(seed)) {
+    value = BigInt(Math.trunc(seed)) & 0xffffffffffffffffn;
+  } else if (typeof seed === 'string' && /^-?\d+$/.test(seed)) {
+    value = BigInt(seed) & 0xffffffffffffffffn;
+  } else {
+    value = 90210n;
+  }
+
   return () => {
-    value = (value * 1664525 + 1013904223) >>> 0;
-    return value / 4294967296;
+    value = (value + 0x9e3779b97f4a7c15n) & 0xffffffffffffffffn;
+    let mixed = value;
+    mixed = ((mixed ^ (mixed >> 30n)) * 0xbf58476d1ce4e5b9n) & 0xffffffffffffffffn;
+    mixed = ((mixed ^ (mixed >> 27n)) * 0x94d049bb133111ebn) & 0xffffffffffffffffn;
+    mixed ^= mixed >> 31n;
+    const scaled = Number(mixed >> 11n);
+    return scaled / Number(1n << 53n);
   };
 }
 
@@ -366,7 +382,14 @@ export function createSimulationState(options = {}) {
   const grid = options.grid ?? { columns: 15, rows: 6 };
   const depots = options.depots ?? [{ x: 1, y: 1 }, { x: 13, y: 1 }, { x: 2, y: 4 }, { x: 12, y: 4 }];
   const courierCount = Math.max(0, Number(options.courierCount ?? 6));
-  const seed = Number(options.seed ?? 90210) || 90210;
+  const seed = options.seed === undefined || options.seed === null || options.seed === ''
+    ? 90210
+    : options.seed;
+  const normalizedSeed = typeof seed === 'bigint'
+    ? seed
+    : typeof seed === 'string' && /^-?\d+$/.test(seed)
+      ? BigInt(seed)
+      : BigInt(Math.trunc(Number(seed)));
 
   return {
     running: false,
@@ -380,7 +403,7 @@ export function createSimulationState(options = {}) {
     completedRequests: [],
     seed,
     random: createRandom(seed),
-    trafficRandom: createRandom(seed ^ 0x9e3779b9),
+    trafficRandom: createRandom(normalizedSeed ^ 0x9e3779b97f4a7c15n),
     trafficSegment: -1,
     trafficTargets: new Map(),
     graph: buildGridGraph(grid),

@@ -6,11 +6,13 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.TimeUnit;
+import java.util.UUID;
 
 @Component
 public class SimulationOutboxPublisher {
     private final SimulationJobRepository repository;
     private final RabbitTemplate rabbitTemplate;
+    private final String publisherId = UUID.randomUUID().toString();
 
     public SimulationOutboxPublisher(
         SimulationJobRepository repository,
@@ -22,7 +24,9 @@ public class SimulationOutboxPublisher {
 
     @Scheduled(fixedDelay = 1000)
     public void publishPending() {
+        repository.reclaimStaleOutbox(300);
         for (var event : repository.findPendingOutbox(20)) {
+            if (!repository.claimOutbox(event.id(), publisherId)) continue;
             var correlation = new CorrelationData(event.id().toString());
             try {
                 rabbitTemplate.convertAndSend(

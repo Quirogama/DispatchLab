@@ -6,6 +6,7 @@ import {
     advanceSimulation,
     createSimulationState,
     DEFAULT_DEMAND_DELAY_SECONDS,
+    SIMULATION_STEP_MILLISECONDS,
     generateScenarioEvents,
     travelTime
 } from './simulation-engine.js?v=20261125-5';
@@ -34,6 +35,7 @@ const grid = { columns: 15, rows: 6 };
 const SIMULATION_DURATION_SECONDS = 3600;
 const SINGLE_RUN_SPEED = 24;
 const MAX_FRAME_DELTA_MS = 50;
+let singleRunAccumulator = 0;
 const canvasRatio = 5.25 / grid.columns;
 const depots = [{ x: 1, y: 1 }, { x: 13, y: 1 }, { x: 2, y: 4 }, { x: 12, y: 4 }];
 const requestColors = ['#e5684c', '#f09b52', '#c94f59'];
@@ -64,13 +66,20 @@ let singleRunPaused = false;
 let lastSingleRunFrame = null;
 let singleRunAlgorithm;
 
+function readSeed() {
+    const raw = document.querySelector('#seed').value.trim();
+    if (raw === '') return 90210;
+    const seed = Number(raw);
+    return Number.isFinite(seed) ? seed : 90210;
+}
+
 function themeColor(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
 function createState() {
     const courierCount = Number(courierInput.value);
-    const seed = Number(document.querySelector('#seed').value) || 90210;
+    const seed = readSeed();
     return createSimulationState({
         grid,
         depots,
@@ -292,7 +301,7 @@ function summarizeForDisplay(simulationState, algorithm) {
 function saveDashboardSnapshot(results) {
     localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify({
         savedAt: new Date().toISOString(),
-        seed: Number(document.querySelector('#seed').value) || 90210,
+        seed: readSeed(),
         courierCount: Number(courierInput.value),
         demand: Number(demandInput.value),
         durationSeconds: SIMULATION_DURATION_SECONDS,
@@ -328,7 +337,7 @@ function resultClass(result, metric, higherIsBetter) {
 }
 
 async function saveExperimentResults(results) {
-    const seed = Number(document.querySelector('#seed').value) || 90210;
+    const seed = readSeed();
     const payload = {
         seed,
         durationSeconds: SIMULATION_DURATION_SECONDS,
@@ -457,7 +466,8 @@ function runSingleSimulation() {
     if (singleRunActive || comparisonRunning) return;
 
     singleRunAlgorithm = algorithmInput.value;
-    const seed = Number(document.querySelector('#seed').value) || 90210;
+    singleRunAccumulator = 0;
+    const seed = readSeed();
     const courierCount = Number(courierInput.value);
     const durationSeconds = SIMULATION_DURATION_SECONDS;
     const scenarioEvents = generateScenarioEvents({
@@ -501,10 +511,10 @@ async function runComparison() {
     const liveRunning = state.running;
     const algorithms = algorithmsForComparison();
     const benchmarkResults = [];
-    const seed = Number(document.querySelector('#seed').value) || 90210;
+    const seed = readSeed();
     const courierCount = Number(courierInput.value);
     const durationSeconds = SIMULATION_DURATION_SECONDS;
-    const stepMilliseconds = 2000;
+    const stepMilliseconds = SIMULATION_STEP_MILLISECONDS;
     const replayStepsPerTick = 3;
     const replayDelay = 1;
     const scenarioEvents = generateScenarioEvents({
@@ -648,13 +658,17 @@ function frame(timestamp) {
         } else {
             const wallDelta = Math.min(timestamp - lastSingleRunFrame, MAX_FRAME_DELTA_MS);
             lastSingleRunFrame = timestamp;
-            const remainingSimulationMs = Math.max(
-                (SIMULATION_DURATION_SECONDS - state.elapsed) * 1000,
-                0
-            );
-            const simulationDelta = Math.min(wallDelta * SINGLE_RUN_SPEED, remainingSimulationMs);
+            singleRunAccumulator += wallDelta * SINGLE_RUN_SPEED;
             try {
-                advanceSimulation(state, simulationDelta);
+                while (singleRunAccumulator >= SIMULATION_STEP_MILLISECONDS &&
+                       state.elapsed * 1000 < SIMULATION_DURATION_SECONDS * 1000) {
+                    advanceSimulation(state, SIMULATION_STEP_MILLISECONDS);
+                    singleRunAccumulator -= SIMULATION_STEP_MILLISECONDS;
+                    if (state.elapsed * 1000 >= SIMULATION_DURATION_SECONDS * 1000) {
+                        singleRunAccumulator = 0;
+                        break;
+                    }
+                }
                 updateMetrics();
                 setSingleRunProgress(
                     singleRunAlgorithm,
@@ -686,6 +700,7 @@ function toggleRunning() {
     if (singleRunActive) {
         singleRunPaused = !singleRunPaused;
         lastSingleRunFrame = null;
+        singleRunAccumulator = 0;
         playButton.innerHTML = singleRunPaused
             ? `<span id="playIcon">></span> ${t('Resume simulation')}`
             : `<span id="playIcon">||</span> ${t('Pause simulation')}`;
@@ -699,6 +714,7 @@ function toggleRunning() {
 }
 
 function reset() {
+    singleRunAccumulator = 0;
     if (comparisonRunning) {
         comparisonCancelled = true;
         comparisonPaused = false;

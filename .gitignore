@@ -1,4 +1,9 @@
 # Byte-compiled / optimized / DLL files
+target/
+node_modules/
+coverage/
+*.log
+*.tmp
 __pycache__/
 *.py[codz]
 *$py.class

@@ -1,0 +1,18 @@
+metadata:
+  generated: "2026-12-29"
+  source_plan: ".github/modernize/dispatchlab-10x/plan.md"
+  target_tasks: ".github/modernize/dispatchlab-10x/plan.md"
+summary:
+  total_plan_items: 8
+  covered_plan_items: 8
+  missing_plan_items: 0
+  coverage_percentage: 100.0
+  total_tasks_generated: 37
+  orphan_tasks: 0
+phases: []
+missing_plan_items: []
+orphan_tasks: []
+validation:
+  passed: true
+  errors: []
+  warnings: []

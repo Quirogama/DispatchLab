@@ -66,3 +66,36 @@ export function summarizeRun(state, algorithm) {
         rating: metrics.averageRating
     };
 }
+
+export function aggregateMetrics(results) {
+    if (results.length === 0) return {};
+    const numericKeys = [
+        'delivered', 'waiting', 'pending', 'assigned',
+        'averageDistance', 'plannedAverageDistance', 'averagePickupTime',
+        'p95DeliveryTime', 'serviceLevel', 'utilization', 'rating'
+    ];
+    const summary = {};
+    numericKeys.forEach(key => {
+        const values = results.map(result => Number(result[key] ?? 0));
+        values.sort((left, right) => left - right);
+        const mean = values.reduce((total, value) => total + value, 0) / values.length;
+        const variance = values.length > 1
+            ? values.reduce((total, value) => total + Math.pow(value - mean, 2), 0) / (values.length - 1)
+            : 0;
+        const middle = Math.floor(values.length / 2);
+        const median = values.length % 2 === 0
+            ? (values[middle - 1] + values[middle]) / 2
+            : values[middle];
+        const standardDeviation = Math.sqrt(variance);
+        const confidenceMargin = values.length > 1
+            ? 1.96 * standardDeviation / Math.sqrt(values.length)
+            : 0;
+        summary[key] = {
+            mean,
+            median,
+            standardDeviation,
+            confidence95: [mean - confidenceMargin, mean + confidenceMargin]
+        };
+    });
+    return summary;
+}

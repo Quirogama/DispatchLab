@@ -142,6 +142,24 @@ http://localhost:8080
 .\mvnw.cmd test
 ```
 
+JavaScript unit and engine tests:
+
+```powershell
+$env:Path = "C:\Program Files\nodejs;" + $env:Path
+npm test
+npm run build
+```
+
+## Reproducibility and distributed guarantees
+
+- Browser and worker executions use a fixed 2-second simulation step.
+- Seeds are preserved exactly within the validated safe-integer API range.
+- Scenario requests are pre-generated once and replayed unchanged across policies.
+- Worker completion is fenced with a database lease epoch.
+- The outbox is claimed before publication and retried with bounded backoff.
+- The system is at-least-once, not exactly-once: duplicate broker deliveries are
+  expected and protected by database state transitions.
+
 The project targets Java 25. The Maven Wrapper downloads the pinned Maven
 version so the build does not depend on a global Maven installation.
 

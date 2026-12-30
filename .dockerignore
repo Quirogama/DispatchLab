@@ -5,3 +5,8 @@ target/
 .vscode/
 README.md
 *.iml
+.env*
+node_modules/
+coverage/
+*.log
+tests/

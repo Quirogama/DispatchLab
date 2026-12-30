@@ -85,6 +85,9 @@ experiments while leaving an explicit retry policy to a future orchestrator.
 - Reusing an idempotency key with a different payload returns `409 Conflict`.
 - Worker claims use a conditional PostgreSQL update.
 - A worker claim moves `QUEUED -> RUNNING` and increments the attempt count.
+- A `lease_epoch` prevents an expired worker from completing or retrying a reclaimed job.
+- The outbox publisher claims events before publication to prevent concurrent replicas
+  from publishing the same event.
 - Stale `RUNNING` jobs are reclaimed after their lease and re-published through the outbox.
 - Only one worker can transition `QUEUED -> RUNNING`.
 - Idempotency keys are unique in PostgreSQL.

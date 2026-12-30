@@ -15,6 +15,7 @@ public record SimulationJob(
     int attemptCount,
     String errorMessage,
     UUID resultExperimentId,
+    int leaseEpoch,
     Instant createdAt,
     Instant updatedAt
 ) {

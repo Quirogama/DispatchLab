@@ -1,0 +1,189 @@
+batch_id: "B01"
+completed_tasks:
+  - "T001"
+  - "T002"
+  - "T003"
+  - "T004"
+  - "T005"
+  - "T006"
+  - "T007"
+  - "T008"
+  - "T009"
+  - "T010"
+  - "T011"
+  - "T012"
+  - "T013"
+  - "T014"
+  - "T015"
+  - "T016"
+  - "T017"
+  - "T018"
+  - "T019"
+  - "T020"
+  - "T021"
+  - "T022"
+  - "T023"
+  - "T024"
+  - "T025"
+  - "T026"
+  - "T027"
+  - "T028"
+  - "T029"
+  - "T030"
+  - "T031"
+  - "T032"
+  - "T033"
+  - "T034"
+  - "T035"
+  - "T036"
+  - "T037"
+blocked_tasks: []
+files_changed:
+  T004:
+    - file: "src/main/resources/static/simulation-engine.js"
+      change_type: "modified"
+      description: "Added stable splitmix-style PRNG behavior and seed zero support"
+  T005:
+    - file: "src/main/resources/static/app.js"
+      change_type: "modified"
+      description: "Added fixed-step browser accumulator"
+  T013:
+    - file: "src/main/resources/db/migration/V3__distributed_reliability.sql"
+      change_type: "created"
+      description: "Added lease epochs, outbox claims, checks and result foreign key"
+  T014:
+    - file: "src/main/java/com/dispatchlab/api/simulation/SimulationWorker.java"
+      change_type: "modified"
+      description: "Added lease epoch use and explicit transaction boundary"
+  T019:
+    - file: "src/main/java/com/dispatchlab/api/simulation/SimulationOutboxPublisher.java"
+      change_type: "modified"
+      description: "Added publisher and stale outbox claim handling"
+evidence_mapping:
+  T004:
+    - upstream: ".github/modernize/dispatchlab-10x/spec.md#REQ-001"
+      output: "src/main/resources/static/simulation-engine.js#createRandom"
+      evidence: "tests/simulation-engine.test.mjs#seed zero and 64-bit-safe seeds"
+  T013:
+    - upstream: ".github/modernize/dispatchlab-10x/spec.md#REQ-008"
+      output: "src/main/resources/db/migration/V3__distributed_reliability.sql"
+      evidence: "DispatchLabApplicationTests#staleWorkerCannotCompleteAfterLeaseReclamation"
+  T019:
+    - upstream: ".github/modernize/dispatchlab-10x/spec.md#REQ-010"
+      output: "SimulationOutboxPublisher.java"
+      evidence: "DispatchLabApplicationTests#outboxClaimOnlyAllowsOnePublisher"
+traceability:
+  - requirement: "REQ-001"
+    plan_item: "1.1"
+    task: "T004"
+    files: ["src/main/resources/static/simulation-engine.js"]
+    status: "completed"
+  - requirement: "REQ-008"
+    plan_item: "4.1"
+    task: "T013"
+    files: ["src/main/resources/db/migration/V3__distributed_reliability.sql"]
+    status: "completed"
+  - requirement: "REQ-009"
+    plan_item: "4.1"
+    task: "T016"
+    files: ["src/main/java/com/dispatchlab/api/simulation/SimulationWorker.java"]
+    status: "completed"
+  - requirement: "REQ-010"
+    plan_item: "5.1"
+    task: "T019"
+    files: ["src/main/java/com/dispatchlab/api/simulation/SimulationOutboxPublisher.java"]
+    status: "completed"
+  - requirement: "REQ-018"
+    plan_item: "8.1"
+    task: "T033"
+    files: ["package.json", "pom.xml"]
+    status: "completed"
+protocol_violation: false
+errors: []
+warnings:
+  - severity: "MEDIUM"
+    message: "Testcontainers integration suite is skipped by the local environment because Docker-in-Docker context is not visible to Testcontainers, although Docker build and full Compose smoke passed."
+  - severity: "MEDIUM"
+    message: "Multi-seed statistical aggregation is implemented in metrics.js but is not yet exposed as a separate multi-seed worker API."
+test_results:
+  T033:
+    command: "npm test"
+    passed: 29
+    failed: 0
+    skipped: 0
+    failures: []
+  T033_build:
+    command: "npm run build"
+    passed: 1
+    failed: 0
+    skipped: 0
+    failures: []
+  T034:
+    command: "./mvnw.cmd clean test"
+    passed: 16
+    failed: 0
+    skipped: 1
+    failures: []
+  T034_docker:
+    command: "docker build --tag dispatchlab:final ."
+    passed: 1
+    failed: 0
+    skipped: 0
+    failures: []
+  T035:
+    command: "docker compose up --build -d"
+    passed: 5
+    failed: 0
+    skipped: 0
+    failures: []
+required_endpoints:
+  - method: "GET"
+    path: "/api/health"
+    source: "runtime smoke"
+    status: "implemented"
+  - method: "GET"
+    path: "/api/health/ready"
+    source: "runtime smoke"
+    status: "implemented"
+  - method: "GET"
+    path: "/"
+    source: "runtime smoke"
+    status: "implemented"
+  - method: "GET"
+    path: "/simulator.html"
+    source: "runtime smoke"
+    status: "implemented"
+  - method: "GET"
+    path: "/dashboard.html"
+    source: "runtime smoke"
+    status: "implemented"
+  - method: "POST"
+    path: "/api/v1/simulation-jobs"
+    source: "runtime smoke"
+    status: "implemented"
+endpoint_probes:
+  - method: "GET"
+    path: "/api/health"
+    status: 200
+    result: "PASS"
+  - method: "GET"
+    path: "/api/health/ready"
+    status: 200
+    result: "PASS"
+  - method: "GET"
+    path: "/"
+    status: 200
+    result: "PASS"
+  - method: "GET"
+    path: "/simulator.html"
+    status: 200
+    result: "PASS"
+  - method: "GET"
+    path: "/dashboard.html"
+    status: 200
+    result: "PASS"
+  - method: "POST"
+    path: "/api/v1/simulation-jobs"
+    status: 202
+    result: "PASS"
+
