@@ -18,7 +18,7 @@ public interface SimulationJobRepository {
     int reclaimStaleOutbox(int leaseSeconds);
     void markOutboxPublished(UUID outboxId);
     void markOutboxFailed(UUID outboxId, String errorMessage);
-    int reclaimStale(int leaseSeconds);
+    int reclaimStale(int leaseSeconds, int maxAttempts);
     boolean retryOrFail(UUID id, String errorMessage, int maxAttempts);
     boolean retryOrFailIfLease(UUID id, String errorMessage, int maxAttempts, int leaseEpoch);
     int countByStatus(String status);

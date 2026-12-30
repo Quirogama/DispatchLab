@@ -306,33 +306,60 @@ public class JdbcSimulationJobRepository implements SimulationJobRepository {
 
     @Override
     @Transactional
-    public int reclaimStale(int leaseSeconds) {
-        var staleIds = jdbcTemplate.queryForList(
+    public int reclaimStale(int leaseSeconds, int maxAttempts) {
+        var staleJobs = jdbcTemplate.query(
             """
-            SELECT id FROM simulation_jobs
+            SELECT id, attempt_count
+            FROM simulation_jobs
             WHERE status = 'RUNNING'
               AND updated_at <= ?
+            FOR UPDATE
             """,
-            String.class,
+            (resultSet, rowNumber) -> new Object[] {
+                resultSet.getString("id"),
+                resultSet.getInt("attempt_count")
+            },
             Timestamp.from(Instant.now().minusSeconds(leaseSeconds))
         );
-        if (staleIds.isEmpty()) return 0;
+        if (staleJobs.isEmpty()) return 0;
 
-        int updated = jdbcTemplate.update(
-            """
-            UPDATE simulation_jobs
-            SET status = 'QUEUED',
-                worker_id = NULL,
-                error_message = 'Worker lease expired',
-                lease_epoch = lease_epoch + 1,
-                updated_at = ?
-            WHERE status = 'RUNNING'
-              AND updated_at <= ?
-            """,
-            Timestamp.from(Instant.now()),
-            Timestamp.from(Instant.now().minusSeconds(leaseSeconds))
-        );
-        for (var id : staleIds) {
+        int reclaimed = 0;
+        var now = Instant.now();
+        for (var staleJob : staleJobs) {
+            String id = (String) staleJob[0];
+            int attemptCount = (int) staleJob[1];
+            if (attemptCount >= maxAttempts) {
+                reclaimed += jdbcTemplate.update(
+                    """
+                    UPDATE simulation_jobs
+                    SET status = 'FAILED',
+                        worker_id = NULL,
+                        error_message = 'Worker lease expired after maximum attempts',
+                        lease_epoch = lease_epoch + 1,
+                        updated_at = ?
+                    WHERE id = ? AND status = 'RUNNING'
+                    """,
+                    Timestamp.from(now),
+                    id
+                );
+                continue;
+            }
+
+            int updated = jdbcTemplate.update(
+                """
+                UPDATE simulation_jobs
+                SET status = 'QUEUED',
+                    worker_id = NULL,
+                    error_message = 'Worker lease expired',
+                    lease_epoch = lease_epoch + 1,
+                    updated_at = ?
+                WHERE id = ? AND status = 'RUNNING'
+                """,
+                Timestamp.from(now),
+                id
+            );
+            if (updated == 0) continue;
+
             jdbcTemplate.update(
                 """
                 INSERT INTO simulation_outbox (
@@ -344,11 +371,12 @@ public class JdbcSimulationJobRepository implements SimulationJobRepository {
                 id,
                 SimulationRabbitConfig.ROUTING_KEY,
                 id,
-                Timestamp.from(Instant.now()),
-                Timestamp.from(Instant.now())
+                Timestamp.from(now),
+                Timestamp.from(now)
             );
+            reclaimed += updated;
         }
-        return updated;
+        return reclaimed;
     }
 
     @Override

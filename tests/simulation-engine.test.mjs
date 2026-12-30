@@ -5,6 +5,7 @@ import {
   createSimulationState,
   DEFAULT_DEMAND_DELAY_SECONDS,
   generateScenarioEvents,
+  runMultiSeedExperiment,
   runExperiment,
   travelTime
 } from '../src/main/resources/static/simulation-engine.js';
@@ -385,4 +386,21 @@ test('first available is a deterministic naive policy with a real trade-off', ()
   assert.ok(results[1].deliveryTimes.reduce((a, b) => a + b, 0) /
     results[1].deliveryTimes.length > results[0].deliveryTimes.reduce((a, b) => a + b, 0) /
     results[0].deliveryTimes.length);
+});
+
+test('multi-seed experiments preserve seed boundaries and engine version', () => {
+  const runs = runMultiSeedExperiment({
+    seeds: [42, 43],
+    courierCount: 3,
+    grid: { columns: 5, rows: 4 },
+    depots: [{ x: 0, y: 0 }, { x: 4, y: 0 }],
+    demandDelay: 17,
+    durationSeconds: 30,
+    algorithms: ['nearest', 'traffic']
+  });
+
+  assert.deepEqual(runs.map(run => run.seed), [42, 43]);
+  assert.ok(runs.every(run => run.engineVersion.length > 0));
+  assert.ok(runs.every(run => run.states.length === 2));
+  assert.ok(runs.every(run => run.states.every(state => state.seed === run.seed)));
 });

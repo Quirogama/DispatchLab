@@ -11,6 +11,7 @@ import {
 const COURIER_SPEED = 0.1;
 export const DEFAULT_DEMAND_DELAY_SECONDS = 45;
 export const SIMULATION_STEP_MILLISECONDS = 2000;
+export const SIMULATION_ENGINE_VERSION = '20261230-1';
 const TRAFFIC_CHANGE_INTERVAL_SECONDS = 24;
 const TRAFFIC_RESPONSE_SECONDS = 8;
 const TRAFFIC_SPEED_EXPONENT = 1.6;
@@ -542,4 +543,21 @@ export function runExperiment(options = {}) {
     }
     return state;
   });
+}
+
+export function runMultiSeedExperiment(options = {}) {
+  const seeds = options.seeds ?? [options.seed ?? 90210];
+  if (!Array.isArray(seeds) || seeds.length === 0) {
+    throw new Error('At least one experiment seed is required');
+  }
+
+  return seeds.map(seed => ({
+    seed,
+    engineVersion: SIMULATION_ENGINE_VERSION,
+    states: runExperiment({
+      ...options,
+      seed,
+      scenarioEvents: null
+    })
+  }));
 }

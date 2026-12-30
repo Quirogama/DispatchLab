@@ -47,6 +47,7 @@ From the project root:
 ```bash
 copy .env.example .env
 # Replace the local database password in .env if desired
+# Replace the local RabbitMQ credentials in .env as well
 docker compose up --build
 ```
 

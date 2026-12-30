@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -52,6 +53,7 @@ class DispatchLabApplicationTests {
             .andExpect(status().isOk())
             .andExpect(header().string("X-Content-Type-Options", "nosniff"))
             .andExpect(header().string("X-Frame-Options", "DENY"))
+            .andExpect(header().exists("X-Correlation-ID"))
             .andExpect(content().json("{\"status\":\"UP\"}"));
     }
 
@@ -355,6 +357,77 @@ class DispatchLabApplicationTests {
             experimentId,
             secondLease.leaseEpoch()
         ));
+    }
+
+    @Test
+    void staleLeaseIsRequeuedUntilMaximumAttempts() {
+        var now = Instant.now();
+        var id = UUID.randomUUID();
+        jobRepository.saveWithOutbox(new SimulationJob(
+            id,
+            "lease-requeue-test",
+            90210,
+            180,
+            6,
+            "{}",
+            "QUEUED",
+            null,
+            1,
+            null,
+            null,
+            0,
+            now,
+            now
+        ));
+        assertTrue(jobRepository.claim(id, "worker-a"));
+        jdbcTemplate.update(
+            "UPDATE simulation_jobs SET updated_at = ? WHERE id = ?",
+            java.sql.Timestamp.from(Instant.now().minusSeconds(3600)),
+            id.toString()
+        );
+
+        assertTrue(jobRepository.reclaimStale(600, 3) >= 1);
+        var reclaimed = jobRepository.findById(id).orElseThrow();
+        assertEquals("QUEUED", reclaimed.status());
+        assertEquals(2, reclaimed.leaseEpoch());
+        assertTrue(jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM simulation_outbox WHERE job_id = ? AND status = 'PENDING'",
+            Integer.class,
+            id.toString()
+        ) >= 1);
+    }
+
+    @Test
+    void staleLeaseBecomesFailedAfterMaximumAttempts() {
+        var now = Instant.now();
+        var id = UUID.randomUUID();
+        jobRepository.saveWithOutbox(new SimulationJob(
+            id,
+            "lease-terminal-test",
+            90210,
+            180,
+            6,
+            "{}",
+            "QUEUED",
+            null,
+            3,
+            null,
+            null,
+            0,
+            now,
+            now
+        ));
+        assertTrue(jobRepository.claim(id, "worker-a"));
+        jdbcTemplate.update(
+            "UPDATE simulation_jobs SET updated_at = ? WHERE id = ?",
+            java.sql.Timestamp.from(Instant.now().minusSeconds(3600)),
+            id.toString()
+        );
+
+        assertTrue(jobRepository.reclaimStale(600, 3) >= 1);
+        var reclaimed = jobRepository.findById(id).orElseThrow();
+        assertEquals("FAILED", reclaimed.status());
+        assertEquals("Worker lease expired after maximum attempts", reclaimed.errorMessage());
     }
 
     @Test

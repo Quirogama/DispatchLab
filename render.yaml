@@ -16,9 +16,5 @@ services:
         value: localhost
       - key: RABBITMQ_PORT
         value: 5672
-      - key: RABBITMQ_USERNAME
-        value: guest
-      - key: RABBITMQ_PASSWORD
-        value: guest
       - key: DISPATCHLAB_WORKER_ENABLED
         value: false

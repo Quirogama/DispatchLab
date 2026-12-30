@@ -48,11 +48,16 @@ public class AnonymousJobLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (activeSubmissions.get() >= maxConcurrent) {
-            writeError(response, HttpStatus.SERVICE_UNAVAILABLE, "Too many concurrent submissions");
-            return;
+        while (true) {
+            int current = activeSubmissions.get();
+            if (current >= maxConcurrent) {
+                writeError(response, HttpStatus.SERVICE_UNAVAILABLE, "Too many concurrent submissions");
+                return;
+            }
+            if (activeSubmissions.compareAndSet(current, current + 1)) {
+                break;
+            }
         }
-
         String client = request.getRemoteAddr();
         Deque<Instant> timestamps = submissions.computeIfAbsent(client, ignored -> new ArrayDeque<>());
         Instant cutoff = Instant.now().minusSeconds(windowSeconds);
@@ -61,13 +66,12 @@ public class AnonymousJobLimitFilter extends OncePerRequestFilter {
                 timestamps.removeFirst();
             }
             if (timestamps.size() >= rateLimit) {
+                activeSubmissions.decrementAndGet();
                 writeError(response, HttpStatus.TOO_MANY_REQUESTS, "Submission rate limit exceeded");
                 return;
             }
             timestamps.addLast(Instant.now());
         }
-
-        activeSubmissions.incrementAndGet();
         try {
             filterChain.doFilter(request, response);
         } finally {
