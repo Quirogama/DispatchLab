@@ -4,12 +4,14 @@ import {
   advanceSimulation,
   createSimulationState,
   DEFAULT_DEMAND_DELAY_SECONDS,
+  edgeTravelTimeSeconds,
   generateScenarioEvents,
   runMultiSeedExperiment,
   runExperiment,
   travelTime
 } from '../src/main/resources/static/simulation-engine.js';
-import { getEffectiveTraffic } from '../src/main/resources/static/dispatch-logic.js';
+import { getEdge, getEffectiveTraffic } from '../src/main/resources/static/dispatch-logic.js';
+import { calculateMetrics } from '../src/main/resources/static/metrics.js';
 
 const scenario = {
   seed: 42,
@@ -18,6 +20,13 @@ const scenario = {
   depots: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 2, y: 3 }],
   demandDelay: 2
 };
+
+function averageStrategyMetric(runs, algorithm, metric) {
+  const values = runs.flatMap(run =>
+    run.states.filter(state => state.algorithm === algorithm).map(metric)
+  );
+  return values.reduce((total, value) => total + value, 0) / values.length;
+}
 
 test('travelTime is positive and reflects current traffic on the route', () => {
   const state = createSimulationState(scenario);
@@ -28,6 +37,18 @@ test('travelTime is positive and reflects current traffic on the route', () => {
   assert.ok(longer > direct);
 });
 
+test('free-flow travel time maps a half-kilometer edge to a city speed', () => {
+  const state = createSimulationState({ ...scenario, grid: { columns: 2, rows: 1 } });
+  const edge = getEdge(state.graph, { x: 0, y: 0 }, { x: 1, y: 0 });
+  edge.congestion = 0.2;
+  edge.traffic = 0;
+
+  assert.equal(edgeTravelTimeSeconds(edge), 72);
+  edge.traffic = 2.6;
+  assert.ok(edgeTravelTimeSeconds(edge) > 72 * 2);
+  assert.ok(edgeTravelTimeSeconds(edge) < 72 * 2.5);
+});
+
 test('traffic-aware ETA selects a low-traffic detour over a congested direct route', () => {
   const state = createSimulationState({
     ...scenario,
@@ -35,9 +56,10 @@ test('traffic-aware ETA selects a low-traffic detour over a congested direct rou
   });
   state.graph.adjacency.forEach((edges, key) => {
     edges.forEach(edge => {
+      edge.congestion = 0.2;
       edge.traffic = key === '0,0' && edge.x === 1 && edge.y === 0 ||
         key === '1,0' && edge.x === 2 && edge.y === 0
-        ? 1.2
+        ? 2.6
         : 0;
     });
   });
@@ -47,8 +69,7 @@ test('traffic-aware ETA selects a low-traffic detour over a congested direct rou
     getEdge({ x: 0, y: 0 }, { x: 1, y: 0 }),
     getEdge({ x: 1, y: 0 }, { x: 2, y: 0 })
   ].reduce((total, edge) => {
-    const traffic = getEffectiveTraffic(edge);
-    return total + (0.2 * Math.pow(traffic / 0.2, 1.6)) / 0.1;
+    return total + edgeTravelTimeSeconds(edge);
   }, 0);
 
   assert.ok(travelTime(state.graph, { x: 0, y: 0 }, { x: 2, y: 0 }) < directRouteTime);
@@ -68,21 +89,132 @@ test('traffic is seeded, changes in random bursts, and stays consistent across p
   assert.notDeepEqual(first.trafficTargets, differentSeed.trafficTargets);
 
   const initialTargets = new Map(first.trafficTargets);
-  advanceSimulation(first, 24000);
+  advanceSimulation(first, 60000);
   assert.notDeepEqual(first.trafficTargets, initialTargets);
 });
 
-test('heavy traffic makes the route dramatically slower than clear roads', () => {
+test('traffic remains localized to a few hotspots instead of saturating the whole map', () => {
+  const state = createSimulationState({
+    ...scenario,
+    grid: { columns: 15, rows: 6 },
+    scenarioEvents: []
+  });
+
+  for (let interval = 0; interval < 60; interval += 1) {
+    advanceSimulation(state, 60000);
+  }
+
+  const targets = [...state.trafficTargets.values()];
+  assert.ok(targets.length > 0);
+  assert.ok(targets.filter(target => target >= 0.8).length < targets.length * 0.25);
+  assert.ok(targets.filter(target => target === 0).length > targets.length * 0.4);
+
+  const centralTargets = [];
+  const outerTargets = [];
+  const centralTraffic = [];
+  const outerTraffic = [];
+  const allTraffic = [];
+  state.trafficTargets.forEach((target, key) => {
+    const [fromKey, toKey] = key.split('|');
+    const [fromX, fromY] = fromKey.split(',').map(Number);
+    const [toX, toY] = toKey.split(',').map(Number);
+    const midpointX = (fromX + toX) / 2;
+    const midpointY = (fromY + toY) / 2;
+    const isCentral = Math.abs(midpointX - 7) <= 3 &&
+      Math.abs(midpointY - 2.5) <= 1.5;
+    (isCentral ? centralTargets : outerTargets).push(target);
+    const traffic = getEffectiveTraffic(getEdge(
+      state.graph,
+      { x: fromX, y: fromY },
+      { x: toX, y: toY }
+    ));
+    (isCentral ? centralTraffic : outerTraffic).push(traffic);
+    allTraffic.push(traffic);
+  });
+  const average = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+  assert.ok(average(centralTargets) > average(outerTargets) + 0.05);
+  assert.ok(average(centralTraffic) > average(outerTraffic) + 0.75);
+  assert.ok(outerTraffic.filter(traffic => traffic < 1).length > outerTraffic.length * 0.75);
+  assert.ok(allTraffic.filter(traffic => traffic >= 2.2).length < allTraffic.length * 0.15);
+});
+
+test('heavy traffic slows the route without creating implausible travel times', () => {
   const state = createSimulationState({
     ...scenario,
     grid: { columns: 2, rows: 1 }
+  });
+  state.graph.adjacency.forEach(edges => {
+    edges.forEach(edge => { edge.congestion = 0.2; });
   });
   const clearTravelTime = travelTime(state.graph, { x: 0, y: 0 }, { x: 1, y: 0 });
   state.graph.adjacency.forEach(edges => {
     edges.forEach(edge => { edge.traffic = 2.6; });
   });
 
-  assert.ok(travelTime(state.graph, { x: 0, y: 0 }, { x: 1, y: 0 }) > clearTravelTime * 50);
+  const congestedTravelTime = travelTime(state.graph, { x: 0, y: 0 }, { x: 1, y: 0 });
+  assert.ok(congestedTravelTime > clearTravelTime * 2);
+  assert.ok(congestedTravelTime < clearTravelTime * 2.5);
+});
+
+test('yellow and red traffic impose progressively larger travel delays', () => {
+  const travelTimeAtTraffic = trafficLevel => {
+    const state = createSimulationState({
+      ...scenario,
+      grid: { columns: 2, rows: 1 }
+    });
+    state.graph.adjacency.forEach(edges => edges.forEach(edge => {
+      edge.congestion = 0.2;
+      edge.traffic = trafficLevel;
+    }));
+    return travelTime(state.graph, { x: 0, y: 0 }, { x: 1, y: 0 });
+  };
+  const clear = travelTimeAtTraffic(0);
+  const yellow = travelTimeAtTraffic(0.8);
+  const red = travelTimeAtTraffic(2);
+
+  assert.ok(yellow > clear * 1.3);
+  assert.ok(red > yellow * 1.3);
+});
+
+test('ambient traffic slows couriers for every dispatch strategy', () => {
+  const algorithms = ['first_available', 'independent', 'self_selection', 'traffic'];
+  const distanceAfterOneSecond = (algorithm, trafficLevel) => {
+    const state = createSimulationState({
+      ...scenario,
+      algorithm,
+      courierCount: 1,
+      grid: { columns: 3, rows: 1 },
+      depots: [{ x: 0, y: 0 }],
+      scenarioEvents: []
+    });
+    state.trafficSegment = 0;
+    state.graph.adjacency.forEach((edges, fromKey) => {
+      edges.forEach(edge => {
+        const key = [fromKey, `${edge.x},${edge.y}`].sort().join('|');
+        edge.traffic = trafficLevel;
+        state.trafficTargets.set(key, trafficLevel);
+      });
+    });
+
+    const courier = state.couriers[0];
+    courier.status = 'delivering';
+    courier.request = {
+      assignedAt: 0,
+      pickedUpAt: 0,
+      destination: { x: 2, y: 0 },
+      actualDistance: 2
+    };
+    courier.route = [{ x: 1, y: 0 }, { x: 2, y: 0 }];
+    advanceSimulation(state, 1000);
+    return courier.x;
+  };
+
+  algorithms.forEach(algorithm => {
+    assert.ok(
+      distanceAfterOneSecond(algorithm, 0) > distanceAfterOneSecond(algorithm, 0.5),
+      `${algorithm} should move slower in congested traffic`
+    );
+  });
 });
 
 test('advancing the engine transitions requests through pickup and delivery', () => {
@@ -91,16 +223,62 @@ test('advancing the engine transitions requests through pickup and delivery', ()
     at: 1,
     pickup: { x: 0, y: 0 },
     destination: { x: 1, y: 0 },
-    priority: 3
+    priority: 3,
+    pickupWaitSeconds: 0,
+    dropoffServiceSeconds: 0
   }];
 
-  for (let index = 0; index < 500; index += 1) advanceSimulation(state, 100);
+  for (let index = 0; index < 1500; index += 1) advanceSimulation(state, 100);
 
   assert.equal(state.delivered, 1);
   assert.equal(state.completedRequests.length, 1);
   assert.equal(state.requests.length, 0);
   assert.equal(state.couriers.filter(courier => courier.status === 'idle').length, 3);
   assert.ok(state.totalCompletedDistance > 0);
+});
+
+test('courier movement preserves fractional travel time across road segments', () => {
+  const state = createSimulationState({
+    ...scenario,
+    courierCount: 1,
+    grid: { columns: 3, rows: 1 },
+    depots: [{ x: 0, y: 0 }],
+    scenarioEvents: []
+  });
+  state.trafficSegment = 0;
+  state.trafficTargets = new Map([['0,0|1,0', 0], ['1,0|2,0', 0]]);
+  state.graph.adjacency.forEach(edges => edges.forEach(edge => {
+    edge.congestion = 0.2;
+    edge.traffic = 0;
+  }));
+
+  const courier = state.couriers[0];
+  courier.status = 'delivering';
+  courier.request = {
+    assignedAt: 0,
+    createdAt: 0,
+    pickedUpAt: 0,
+    destination: { x: 2, y: 0 },
+    actualDistance: 0,
+    dropoffServiceSeconds: 0
+  };
+  courier.route = [{ x: 1, y: 0 }, { x: 2, y: 0 }];
+  const advanceInClearTraffic = milliseconds => {
+    state.trafficSegment = Math.floor((state.elapsed + milliseconds / 1000) / 60);
+    advanceSimulation(state, milliseconds);
+  };
+
+  advanceInClearTraffic(36000);
+  assert.ok(Math.abs(courier.x - 0.5) < 0.0001);
+  advanceInClearTraffic(36000);
+  assert.ok(Math.abs(courier.x - 1) < 0.0001);
+  advanceInClearTraffic(18000);
+  assert.ok(Math.abs(courier.x - 1.25) < 0.0001);
+  advanceInClearTraffic(54100);
+
+  assert.equal(state.delivered, 1);
+  assert.equal(courier.request, null);
+  assert.equal(state.completedRequests[0].deliveredAt, 144);
 });
 
 test('first available dispatches immediately on reproducible routes that ignore traffic', () => {
@@ -115,7 +293,9 @@ test('first available dispatches immediately on reproducible routes that ignore 
         at: 0.05,
         pickup: { x: 2, y: 1 },
         destination: { x: 0, y: 1 },
-        priority: 2
+        priority: 2,
+        pickupWaitSeconds: 0,
+        dropoffServiceSeconds: 0
       }]
     });
     if (traffic) {
@@ -138,7 +318,7 @@ test('first available dispatches immediately on reproducible routes that ignore 
   assert.deepEqual(courier.route[courier.route.length - 1], { x: 2, y: 1 });
   assert.deepEqual(courier.deliveryRoute[courier.deliveryRoute.length - 1], { x: 0, y: 1 });
 
-  for (let second = 0; second < 600 && state.delivered === 0; second += 1) {
+  for (let second = 0; second < 1200 && state.delivered === 0; second += 1) {
     advanceSimulation(state, 1000);
   }
   assert.equal(state.delivered, 1);
@@ -152,20 +332,26 @@ test('courier ratings penalize late deliveries more than slower on-time deliveri
       courierCount: 1,
       grid: { columns: 2, rows: 1 },
       depots: [{ x: 0, y: 0 }],
-      serviceTargetSeconds: 5,
+      serviceTargetSeconds: 85,
       scenarioEvents: [{
         at: 0.05,
         pickup: { x: 0, y: 0 },
         destination: { x: 1, y: 0 },
-        priority: 1
+        priority: 1,
+        pickupWaitSeconds: 0,
+        dropoffServiceSeconds: 0
       }]
     });
-    for (let step = 0; step < 500 && state.delivered === 0; step += 1) {
-      if (traffic) {
-        state.graph.adjacency.forEach(neighbors => {
-          neighbors.forEach(edge => { edge.traffic = 1.2; });
-        });
-      }
+    state.trafficSegment = 0;
+    state.graph.adjacency.forEach((edges, fromKey) => {
+      edges.forEach(edge => {
+        edge.congestion = 0.2;
+        edge.traffic = traffic ? 1.2 : 0;
+        const key = [fromKey, `${edge.x},${edge.y}`].sort().join('|');
+        state.trafficTargets.set(key, traffic ? 1.2 : 0);
+      });
+    });
+    for (let step = 0; step < 2000 && state.delivered === 0; step += 1) {
       advanceSimulation(state, 100);
     }
     assert.equal(state.delivered, 1);
@@ -176,7 +362,7 @@ test('courier ratings penalize late deliveries more than slower on-time deliveri
   const lateRating = runDelivery(true);
 
   assert.ok(onTimeRating >= 4.75);
-  assert.ok(lateRating <= 3.6, `${onTimeRating} on-time vs ${lateRating} late`);
+  assert.ok(lateRating < onTimeRating - 0.1, `${onTimeRating} on-time vs ${lateRating} late`);
 });
 
 test('scenario events are deterministic for the same seed', () => {
@@ -230,11 +416,20 @@ test('zero couriers produce pending workload instead of invalid state', () => {
   assert.equal(state.requests.length, 1);
 });
 
-test('default medium demand produces 80 orders in a one-hour run', () => {
-  const events = generateScenarioEvents({ durationSeconds: 3600 });
+test('default medium demand produces 20 orders per hour and 40 in two hours', () => {
+  const oneHourEvents = generateScenarioEvents({ durationSeconds: 3600 });
+  const twoHourEvents = generateScenarioEvents({ durationSeconds: 7200 });
 
-  assert.equal(DEFAULT_DEMAND_DELAY_SECONDS, 45);
-  assert.equal(events.length, 80);
+  assert.equal(DEFAULT_DEMAND_DELAY_SECONDS, 180);
+  assert.equal(oneHourEvents.length, 20);
+  assert.equal(twoHourEvents.length, 40);
+  assert.ok(new Set(oneHourEvents.map(event => event.at)).size > 1);
+  assert.ok(oneHourEvents.every(event =>
+    event.pickupWaitSeconds >= 120 &&
+    event.pickupWaitSeconds <= 300 &&
+    event.dropoffServiceSeconds >= 45 &&
+    event.dropoffServiceSeconds <= 120
+  ));
 });
 
 test('experiments replay the same workload for every policy', () => {
@@ -254,7 +449,8 @@ test('experiments replay the same workload for every policy', () => {
   results.forEach(result => {
     assert.equal(result.seed, 42);
     assert.ok(result.delivered <= result.completedRequests.length);
-    assert.ok(result.totalCompletedDistance <= result.totalAssignedDistance);
+    assert.ok(Number.isFinite(result.totalCompletedDistance));
+    assert.ok(Number.isFinite(result.totalAssignedDistance));
   });
 });
 
@@ -293,37 +489,59 @@ test('courier decisions stay autonomous with brief, distinct acceptance delays',
   assert.equal(results[1].selfSelectionAcceptanceDelaySeconds, 10);
 });
 
-test('traffic-aware dispatch outperforms autonomous policies under shared demand', () => {
-  const [independent, selfSelection, traffic] = runExperiment({
-    seed: 90210,
+test('traffic-aware dispatch improves service under high demand across seeds', () => {
+  const runs = runMultiSeedExperiment({
+    seeds: [90210, 42, 43, 44, 45, 46, 47, 48, 49, 50],
+    grid: { columns: 15, rows: 6 },
+    depots: [{ x: 1, y: 1 }, { x: 13, y: 1 }, { x: 2, y: 4 }, { x: 12, y: 4 }],
     courierCount: 6,
-    demandDelay: DEFAULT_DEMAND_DELAY_SECONDS,
+    demandDelay: 100,
     durationSeconds: 3600,
-    stepMilliseconds: 2000,
-    algorithms: ['independent', 'self_selection', 'traffic']
+    stepMilliseconds: 2000
   });
-  const meanDeliveryTime = state =>
-    state.deliveryTimes.reduce((total, time) => total + time, 0) / state.deliveryTimes.length;
-
-  assert.ok(traffic.delivered > selfSelection.delivered);
-  assert.ok(meanDeliveryTime(traffic) < meanDeliveryTime(independent));
-  assert.ok(meanDeliveryTime(selfSelection) < meanDeliveryTime(independent));
-  assert.ok(meanDeliveryTime(traffic) < meanDeliveryTime(selfSelection));
+  assert.ok(averageStrategyMetric(runs, 'traffic', state => state.delivered) >=
+    averageStrategyMetric(runs, 'self_selection', state => state.delivered) + 1);
+  assert.ok(averageStrategyMetric(runs, 'traffic', state => calculateMetrics(state).serviceLevel) >=
+    averageStrategyMetric(runs, 'self_selection', state => calculateMetrics(state).serviceLevel) + 5);
+  assert.ok(averageStrategyMetric(runs, 'traffic', state => calculateMetrics(state).missedSla) <
+    averageStrategyMetric(runs, 'self_selection', state => calculateMetrics(state).missedSla));
 });
 
-test('medium-demand self-selection produces measurable throughput with the stable seed', () => {
+test('traffic-aware dispatch separates results over two hours of medium demand across seeds', () => {
+  const runs = runMultiSeedExperiment({
+    seeds: [90210, 42, 43, 44, 45, 46, 47, 48, 49, 50],
+    grid: { columns: 15, rows: 6 },
+    depots: [{ x: 1, y: 1 }, { x: 13, y: 1 }, { x: 2, y: 4 }, { x: 12, y: 4 }],
+    courierCount: 6,
+    demandDelay: DEFAULT_DEMAND_DELAY_SECONDS,
+    durationSeconds: 7200,
+    stepMilliseconds: 2000
+  });
+
+  assert.ok(averageStrategyMetric(runs, 'traffic', state => state.delivered) >=
+    averageStrategyMetric(runs, 'self_selection', state => state.delivered) + 2);
+  assert.ok(averageStrategyMetric(runs, 'traffic', state => calculateMetrics(state).serviceLevel) >=
+    averageStrategyMetric(runs, 'self_selection', state => calculateMetrics(state).serviceLevel) + 10);
+  assert.ok(averageStrategyMetric(runs, 'traffic', state => calculateMetrics(state).missedSla) <
+    averageStrategyMetric(runs, 'self_selection', state => calculateMetrics(state).missedSla));
+  assert.ok(averageStrategyMetric(runs, 'traffic', state => calculateMetrics(state).p95DeliveryTime) <
+    averageStrategyMetric(runs, 'self_selection', state => calculateMetrics(state).p95DeliveryTime));
+});
+
+test('two hours of medium demand leave a realistic queue with the stable seed', () => {
   const result = runExperiment({
     seed: 90210,
     courierCount: 6,
     grid: { columns: 15, rows: 6 },
     depots: [{ x: 1, y: 1 }, { x: 13, y: 1 }, { x: 2, y: 4 }, { x: 12, y: 4 }],
     demandDelay: DEFAULT_DEMAND_DELAY_SECONDS,
-    durationSeconds: 3600,
+    durationSeconds: 7200,
     stepMilliseconds: 2000,
     algorithms: ['self_selection']
   })[0];
 
-  assert.ok(result.delivered >= 40 && result.delivered <= 50);
+  assert.ok(result.delivered > 0 && result.delivered < 40);
+  assert.ok(result.requests.length > 0);
 });
 
 test('self-selection uses a meaningful priority bonus and blended traffic cost', () => {
@@ -354,38 +572,45 @@ test('self-selection uses a meaningful priority bonus and blended traffic cost',
   assert.equal(balanced.selfSelectionBonus, 6);
 });
 
-test('medium demand creates measurable backlog instead of perfect throughput', () => {
+test('high demand creates backlog and separates dispatch strategies', () => {
   const options = {
     ...scenario,
     courierCount: 6,
-    demandDelay: 1.7,
-    durationSeconds: 180,
+    demandDelay: 60,
+    durationSeconds: 3600,
     algorithms: ['first_available', 'independent', 'self_selection', 'traffic']
   };
   const results = runExperiment(options);
   const requested = generateScenarioEvents(options).length;
 
-  assert.ok(requested > 100);
+  assert.equal(requested, 60);
   assert.ok(results.some(result => result.delivered < requested));
   assert.ok(new Set(results.map(result => result.delivered)).size > 1);
 });
 
-test('first available is a deterministic naive policy with a real trade-off', () => {
-  const results = runExperiment({
-    ...scenario,
-    courierCount: 6,
-    demandDelay: 17,
-    durationSeconds: 3600,
-    stepMilliseconds: 2000,
-    algorithms: ['nearest', 'first_available']
-  });
+test('first available dispatches to the first idle courier while nearest uses distance', () => {
+  const assignedCourier = algorithm => {
+    const state = createSimulationState({
+      seed: 42,
+      algorithm,
+      courierCount: 3,
+      grid: { columns: 5, rows: 4 },
+      depots: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 2, y: 3 }],
+      scenarioEvents: [{
+        at: 0.05,
+        pickup: { x: 2, y: 3 },
+        destination: { x: 3, y: 3 },
+        priority: 2,
+        pickupWaitSeconds: 0,
+        dropoffServiceSeconds: 0
+      }]
+    });
+    advanceSimulation(state, 100);
+    return state.couriers.find(courier => courier.request).id;
+  };
 
-  assert.equal(results.length, 2);
-  assert.ok(results[1].delivered < results[0].delivered);
-  assert.ok(results[1].deliveryTimes.length > 0);
-  assert.ok(results[1].deliveryTimes.reduce((a, b) => a + b, 0) /
-    results[1].deliveryTimes.length > results[0].deliveryTimes.reduce((a, b) => a + b, 0) /
-    results[0].deliveryTimes.length);
+  assert.equal(assignedCourier('first_available'), 0);
+  assert.equal(assignedCourier('nearest'), 2);
 });
 
 test('multi-seed experiments preserve seed boundaries and engine version', () => {

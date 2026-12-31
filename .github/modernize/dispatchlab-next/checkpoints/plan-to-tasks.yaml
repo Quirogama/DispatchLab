@@ -35,7 +35,7 @@ phases:
         description: "Test determinism and statistical calculations"
         tasks: ["T009", "T010"]
       - item_id: "2.4"
-        description: "Present evidence in the dashboard"
+        description: "Simplify results into individual and collective views"
         tasks: ["T011", "T012"]
   - phase_id: "Phase-3"
     phase_name: "P2 Operations and security"

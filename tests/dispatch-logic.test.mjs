@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildGridGraph, shortestPath, nodeDistance, orderRequests } from '../src/main/resources/static/dispatch-logic.js';
+import { buildGridGraph, getEdge, shortestPath, nodeDistance, orderRequests } from '../src/main/resources/static/dispatch-logic.js';
 
 test('buildGridGraph creates street intersections and adjacency', () => {
   const graph = buildGridGraph({ columns: 3, rows: 2 });
@@ -9,16 +9,28 @@ test('buildGridGraph creates street intersections and adjacency', () => {
   assert.equal(graph.adjacency.get('0,0').length, 2);
 });
 
+test('city-center roads have heavier base congestion than outlying roads', () => {
+  const graph = buildGridGraph({ columns: 15, rows: 6 });
+  const center = getEdge(graph, { x: 7, y: 2 }, { x: 7, y: 3 });
+  const innerRing = getEdge(graph, { x: 4, y: 2 }, { x: 5, y: 2 });
+  const outskirts = getEdge(graph, { x: 0, y: 0 }, { x: 1, y: 0 });
+
+  assert.ok(center.congestion > innerRing.congestion);
+  assert.ok(innerRing.congestion > outskirts.congestion);
+  assert.ok(center.congestion > 1);
+  assert.ok(outskirts.congestion < 0.3);
+});
+
 test('shortestPath finds the route through street edges', () => {
   const graph = buildGridGraph({ columns: 3, rows: 2 });
   const route = shortestPath(graph, { x: 0, y: 0 }, { x: 2, y: 1 });
-  assert.deepEqual(route.map(node => `${node.x},${node.y}`), ['0,0', '1,0', '2,0', '2,1']);
+  assert.deepEqual(route.map(node => `${node.x},${node.y}`), ['0,0', '0,1', '1,1', '2,1']);
 });
 
-test('nodeDistance measures street-edge distance', () => {
+test('nodeDistance returns physical shortest-path distance in kilometers', () => {
   const graph = buildGridGraph({ columns: 3, rows: 2 });
-  assert.ok(Math.abs(nodeDistance(graph, { x: 0, y: 0 }, { x: 2, y: 0 }) - 2.72) < 0.001);
-  assert.ok(Math.abs(nodeDistance(graph, { x: 0, y: 0 }, { x: 2, y: 1 }) - 4.08) < 0.001);
+  assert.equal(nodeDistance(graph, { x: 0, y: 0 }, { x: 2, y: 0 }), 1);
+  assert.equal(nodeDistance(graph, { x: 0, y: 0 }, { x: 2, y: 1 }), 1.5);
 });
 
 test('request ordering keeps FIFO policies fair and prioritizes urgent work', () => {

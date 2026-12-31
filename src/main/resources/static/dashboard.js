@@ -1,4 +1,9 @@
-import { t } from './i18n.js?v=20261125-1';
+import { t } from './i18n.js?v=20261231-5';
+import {
+    availableDashboardViews,
+    findDashboardResult,
+    normalizeDashboardSnapshot
+} from './dashboard-model.js?v=20261231-3';
 
 const STORAGE_KEY = 'dispatchlab.latest-experiment';
 const labels = {
@@ -9,12 +14,14 @@ const labels = {
     nearest: 'Nearest courier'
 };
 const tones = ['teal', 'yellow', 'blue', 'coral'];
+let currentView = 'individual';
+let selectedAlgorithm = null;
 
 function readSnapshot() {
     try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        return normalizeDashboardSnapshot(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'));
     } catch {
-        return null;
+        return normalizeDashboardSnapshot(null);
     }
 }
 
@@ -27,11 +34,6 @@ function labelFor(algorithm) {
     return t(labels[algorithm] || algorithm);
 }
 
-function isStrategy(result, strategy) {
-    const key = String(result.algorithm).toLowerCase();
-    return key.includes(strategy.replace('_', '-')) || (strategy === 'traffic' && key.includes('traffic-aware'));
-}
-
 function escapeHtml(value) {
     return String(value)
         .replaceAll('&', '&amp;')
@@ -41,120 +43,130 @@ function escapeHtml(value) {
         .replaceAll("'", '&#039;');
 }
 
-function bestOf(results, metric, higher = true) {
-    return [...results].sort((a, b) => higher ? b[metric] - a[metric] : a[metric] - b[metric])[0];
+function metric(value, digits = 0) {
+    return Number(value).toFixed(digits);
+}
+
+function renderIndividual(snapshot, result) {
+    const label = labelFor(result.algorithm);
+    document.querySelector('#individualTitle').textContent = label;
+    document.querySelector('#strategySelect').setAttribute('aria-label', t('Select strategy'));
+    document.querySelector('#strategySelectWrap').hidden = snapshot.results.length < 2;
+    document.querySelector('#strategySelect').innerHTML = snapshot.results.map(item => `
+        <option value="${escapeHtml(item.algorithm)}">${escapeHtml(labelFor(item.algorithm))}</option>
+    `).join('');
+    document.querySelector('#strategySelect').value = result.algorithm;
+    document.querySelector('#individualKpis').innerHTML = [
+        [t('Delivered'), result.delivered, 'teal'],
+        [t('Service level'), `${metric(result.serviceLevel)}%`, 'yellow'],
+        [t('P95 delivery time'), `${metric(result.p95DeliveryTime / 60, 1)}m`, 'blue']
+    ].map(([title, value, tone]) => `
+        <article class="dashboard-kpi dashboard-kpi-${tone}">
+            <span>${escapeHtml(title)}</span><strong>${value}</strong>
+        </article>
+    `).join('');
+    const details = [
+        [t('Waiting'), result.waiting],
+        [t('Pending'), result.pending],
+        [t('Assigned'), result.assigned],
+        [t('Average distance'), `${metric(result.averageDistance, 1)} km`],
+        [t('Average pickup time'), `${metric(result.averagePickupTime / 60, 1)} min`],
+        [t('Fleet utilization'), `${metric(result.utilization)}%`],
+        [t('Fleet throughput'), `${metric(result.fleetThroughput, 1)} ${t('orders/rider-hour')}`],
+        [t('Rating'), metric(result.rating, 1)]
+    ];
+    document.querySelector('#individualDetails').innerHTML = details.map(([name, value]) => `
+        <div><dt>${escapeHtml(name)}</dt><dd>${escapeHtml(value)}</dd></div>
+    `).join('');
+}
+
+function renderCollective(snapshot) {
+    const results = snapshot.results;
+    document.querySelector('.chart-note').textContent = t('Bars show on-time SLA (30 min)');
+    document.querySelector('#collectiveResults').innerHTML = results.map((result, index) => {
+        const serviceLevel = Math.max(0, Math.min(result.serviceLevel, 100));
+        return `
+            <article class="collective-row">
+                <div class="collective-strategy">
+                    <span class="strategy-dot strategy-dot-${index % tones.length}"></span>
+                    <strong>${escapeHtml(labelFor(result.algorithm))}</strong>
+                </div>
+                <div class="collective-deliveries">
+                    <div><strong>${result.delivered}</strong><span>${t('Delivered').toLowerCase()}</span></div>
+                    <div><strong>${result.missedSla}</strong><span>${t('Missed SLA')}</span></div>
+                    <div><strong>${metric(serviceLevel)}%</strong><span>SLA</span></div>
+                    <div><strong>${metric(result.p95DeliveryTime / 60, 1)}m</strong><span>P95</span></div>
+                </div>
+                <div class="collective-bar" role="img" aria-label="${escapeHtml(t('On-time'))}: ${metric(serviceLevel)}%">
+                    <span class="collective-bar-fill collective-bar-fill-${index % tones.length}" style="width:${serviceLevel}%"></span>
+                </div>
+                <button class="secondary-action collective-detail-button" type="button" data-result-algorithm="${escapeHtml(result.algorithm)}">${t('View details')}</button>
+            </article>
+        `;
+    }).join('');
+}
+
+function setView(view) {
+    currentView = view;
+    render(readSnapshot());
 }
 
 function render(snapshot) {
     const empty = document.querySelector('#dashboardEmpty');
     const content = document.querySelector('#dashboardContent');
-    if (!snapshot?.results?.length) {
+    const views = availableDashboardViews(snapshot);
+    document.querySelector('#exportDashboardButton').hidden = !views.individual;
+    if (!views.individual) {
         empty.hidden = false;
         content.hidden = true;
         return;
     }
 
-    const results = snapshot.results.map(result => {
-        const courierHours = (result.couriers ?? snapshot.courierCount) *
-            snapshot.durationSeconds / 3600;
-        return {
-            ...result,
-            fleetThroughput: result.fleetThroughput ??
-                (courierHours > 0 ? result.delivered / courierHours : 0)
-        };
-    });
-    const throughput = bestOf(results, 'delivered');
-    const service = bestOf(results, 'serviceLevel');
-    const fastest = bestOf(results, 'p95DeliveryTime', false);
-    const efficient = bestOf(results, 'fleetThroughput');
-    const maxDelivered = Math.max(...results.map(result => result.delivered), 1);
-    const maxPending = Math.max(...results.map(result => result.pending), 1);
-    const outcomeTotal = results.reduce((total, result) => total + result.delivered, 0);
-    const outcomeColors = ['var(--teal)', 'var(--yellow)', 'var(--blue)', 'var(--coral)'];
-    let outcomeStart = 0;
-    const outcomeSegments = results.map((result, index) => {
-        const share = outcomeTotal > 0 ? (result.delivered / outcomeTotal) * 100 : 0;
-        const segment = `${outcomeColors[index % outcomeColors.length]} ${outcomeStart}% ${outcomeStart + share}%`;
-        outcomeStart += share;
-        return { result, segment, share };
-    });
+    if (!views.collective) currentView = 'individual';
+    const collectiveAvailable = views.collective;
+    document.querySelector('#collectiveModeButton').hidden = !collectiveAvailable;
+    document.querySelector('.dashboard-mode-switch').setAttribute('aria-label', t('Results view'));
+    document.querySelector('#individualKpis').setAttribute('aria-label', t('Selected run metrics'));
+    document.querySelector('#individualModeButton').setAttribute('aria-selected', String(currentView === 'individual'));
+    document.querySelector('#collectiveModeButton').setAttribute('aria-selected', String(currentView === 'collective'));
+    document.querySelector('#individualView').hidden = currentView !== 'individual';
+    document.querySelector('#collectiveView').hidden = currentView !== 'collective';
+    document.querySelector('#individualModeButton').classList.toggle('active', currentView === 'individual');
+    document.querySelector('#collectiveModeButton').classList.toggle('active', currentView === 'collective');
 
-    document.querySelector('#dashboardContext').innerHTML = `
-        <span><strong>SEED</strong> ${snapshot.seed}</span>
-        <span><strong>FLEET</strong> ${snapshot.courierCount} ${t('riders')}</span>
-        <span><strong>RUN</strong> ${Math.round(snapshot.durationSeconds / 60)} ${t('minutes')}</span>
-        <span><strong>DEMAND</strong> ${t(['', 'Low', 'Medium', 'High'][snapshot.demand] || 'Custom')}</span>
-        <span><strong>SAVED</strong> ${new Date(snapshot.savedAt).toLocaleString()}</span>
-    `;
-    document.querySelector('#dashboardKpis').innerHTML = [
-        [t('Top throughput'), throughput.delivered, labelFor(throughput.algorithm), 'teal'],
-        [t('Best service level'), `${service.serviceLevel.toFixed(0)}%`, labelFor(service.algorithm), 'yellow'],
-        [t('Fastest P95'), `${fastest.p95DeliveryTime.toFixed(0)}s`, labelFor(fastest.algorithm), 'blue'],
-        [t('Best fleet throughput'), `${efficient.fleetThroughput.toFixed(1)} ${t('orders/rider-hour')}`, labelFor(efficient.algorithm), 'coral']
-    ].map(([title, value, note, tone]) => `
-        <article class="dashboard-kpi dashboard-kpi-${tone}">
-            <span>${title}</span><strong>${value}</strong><small>${escapeHtml(note)}</small>
-        </article>
-    `).join('');
-
-    document.querySelector('#throughputChart').innerHTML = results.map((result, index) => `
-        <div class="bar-row">
-            <div class="bar-label"><strong>${escapeHtml(labelFor(result.algorithm))}</strong><span>${result.delivered} ${t('delivered lowercase')}</span></div>
-            <div class="bar-track"><span class="bar-fill bar-fill-${tones[index % tones.length]}" style="width:${(result.delivered / maxDelivered) * 100}%"></span></div>
-        </div>
-    `).join('');
-
-    document.querySelector('#qualityChart').innerHTML = results.map(result => `
-        <div class="quality-row">
-            <div class="quality-label"><strong>${escapeHtml(labelFor(result.algorithm))}</strong><span>${result.serviceLevel.toFixed(0)}% SLA</span></div>
-            <div class="quality-track"><span class="sla-fill" style="width:${result.serviceLevel}%"></span></div>
-            <div class="quality-rating"><span>${result.p95DeliveryTime.toFixed(0)}s slowest 5%</span><strong>${result.rating.toFixed(1)}</strong></div>
-        </div>
-    `).join('');
-
-    document.querySelector('#outcomeDonut').style.setProperty(
-        '--outcome-gradient',
-        outcomeSegments.map(segment => segment.segment).join(', ')
-    );
-    document.querySelector('#outcomeDonut').setAttribute(
-        'aria-label',
-        `${t('Comparison of delivered orders across')} ${results.length} ${t('dispatch strategies')}`
-    );
-    document.querySelector('#outcomePercent').textContent = outcomeTotal;
-    document.querySelector('#outcomeLegend').innerHTML = outcomeSegments.map(({ result }, index) => `
-        <div class="outcome-legend-row"><i class="legend-swatch strategy-${index % 4}"></i><span>${escapeHtml(labelFor(result.algorithm))}</span><strong>${result.delivered}</strong></div>
-    `).join('') + `<p>${t('Each segment represents the orders completed by one strategy.')}</p>`;
-
-    document.querySelector('#dashboardTableBody').innerHTML = results.map((result, index) => `
-        <tr class="${index === results.indexOf(throughput) ? 'table-highlight' : ''}">
-            <td><strong>${escapeHtml(labelFor(result.algorithm))}</strong></td>
-            <td>${result.delivered}</td><td>${result.pending}</td>
-            <td>${result.averageDistance.toFixed(1)}</td><td>${result.averagePickupTime.toFixed(0)}s</td>
-            <td>${result.p95DeliveryTime.toFixed(0)}s</td><td>${result.serviceLevel.toFixed(0)}%</td>
-            <td>${result.fleetThroughput.toFixed(1)} ${t('orders/rider-hour')}</td><td>${result.rating.toFixed(1)}</td>
-        </tr>
-    `).join('');
-
-    const independent = results.find(result => isStrategy(result, 'independent'));
-    const selection = results.find(result => isStrategy(result, 'self_selection'));
-    const traffic = results.find(result => isStrategy(result, 'traffic'));
-    const insights = [
-        `${labelFor(throughput.algorithm)} ${t('leads throughput with')} ${throughput.delivered} ${t('completed orders')}.`,
-        selection && independent
-            ? `${t('Self-selection delivers')} ${selection.delivered - independent.delivered >= 0 ? '+' : ''}${selection.delivered - independent.delivered} ${t('orders versus independent acceptance')}.`
-            : t('The selected run does not include both autonomous strategies.'),
-        traffic && selection
-            ? `${t('Traffic-aware dispatch completes')} ${traffic.delivered - selection.delivered} ${t('more orders than self-selection while keeping fleet utilization lower')}.`
-            : `${t('The strongest service-level result is')} ${service.serviceLevel.toFixed(0)}% ${t('from')} ${labelFor(service.algorithm)}.`
+    const contextItems = [
+        [t('Seed'), snapshot.seed],
+        [t('Fleet'), `${snapshot.courierCount} ${t('riders')}`],
+        [t('Duration'), `${Math.round(snapshot.durationSeconds / 60)} ${t('minutes')}`],
+        [t('Demand'), `${t(['', 'Low', 'Medium', 'High'][snapshot.demand] || 'Custom')} · ${[0, 12, 24, 36][snapshot.demand] || '?'} ${t('orders/hour')}`]
     ];
-    document.querySelector('#insightList').innerHTML = insights.map(text => `<p><span>+</span>${escapeHtml(text)}</p>`).join('');
+    document.querySelector('#dashboardContext').innerHTML = contextItems.map(([name, value]) => `
+        <span><strong>${escapeHtml(name)}</strong> ${escapeHtml(value)}</span>
+    `).join('');
+
+    const result = findDashboardResult(snapshot, selectedAlgorithm);
+    selectedAlgorithm = result.algorithm;
+    renderIndividual(snapshot, result);
+    if (collectiveAvailable) renderCollective(snapshot);
     empty.hidden = true;
     content.hidden = false;
 }
 
+document.querySelector('#individualModeButton').addEventListener('click', () => setView('individual'));
+document.querySelector('#collectiveModeButton').addEventListener('click', () => setView('collective'));
+document.querySelector('#strategySelect').addEventListener('change', event => {
+    selectedAlgorithm = event.target.value;
+    render(readSnapshot());
+});
+document.querySelector('#collectiveResults').addEventListener('click', event => {
+    const button = event.target.closest('[data-result-algorithm]');
+    if (!button) return;
+    selectedAlgorithm = button.dataset.resultAlgorithm;
+    setView('individual');
+});
 document.querySelector('#exportDashboardButton').addEventListener('click', () => {
     const snapshot = readSnapshot();
-    if (!snapshot) return;
+    if (!snapshot.results.length) return;
     const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -163,5 +175,6 @@ document.querySelector('#exportDashboardButton').addEventListener('click', () =>
     URL.revokeObjectURL(link.href);
 });
 
+currentView = readSnapshot().mode === 'collective' ? 'collective' : 'individual';
 render(readSnapshot());
 document.addEventListener('dispatchlab:language', () => render(readSnapshot()));

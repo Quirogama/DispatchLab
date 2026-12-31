@@ -63,6 +63,25 @@ test('zero completions return neutral service metrics', () => {
     assert.equal(metrics.utilization, 0);
 });
 
+test('service level counts completed late deliveries and pending orders past SLA', () => {
+    const metrics = calculateMetrics(createState({
+        elapsed: 3600,
+        delivered: 2,
+        completedRequests: [{}, {}],
+        onTimeDeliveries: 1,
+        serviceTargetSeconds: 1800,
+        requests: [
+            { assigned: false, createdAt: 0, age: 3600 },
+            { assigned: 1, createdAt: 2000, age: 1600 },
+            { assigned: false, createdAt: 3000, age: 600 }
+        ]
+    }));
+
+    assert.equal(metrics.slaEligibleOrders, 3);
+    assert.equal(metrics.missedSla, 2);
+    assert.ok(Math.abs(metrics.serviceLevel - (100 / 3)) < 0.001);
+});
+
 test('aggregate metrics include median, deviation and 95 percent confidence bounds', () => {
     const aggregate = aggregateMetrics([
         { delivered: 10, waiting: 2, serviceLevel: 80, rating: 4 },

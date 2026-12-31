@@ -19,6 +19,13 @@ export function calculateMetrics(state, activeEtas = []) {
     const busyTime = state.couriers.reduce((total, courier) => total + courier.profile.busyTime, 0);
     const totalPickupTime = state.couriers.reduce((total, courier) => total + courier.profile.totalPickupTime, 0);
     const completedRequests = state.completedRequests ?? [];
+    const onTimeDeliveries = state.onTimeDeliveries ?? 0;
+    const serviceTargetSeconds = Math.max(1, Number(state.serviceTargetSeconds ?? 1800));
+    const overduePendingOrders = state.requests.filter(request =>
+        request.createdAt + serviceTargetSeconds <= state.elapsed
+    ).length;
+    const slaEligibleOrders = completed + overduePendingOrders;
+    const missedSla = Math.max(0, completed - onTimeDeliveries) + overduePendingOrders;
     const assignedDistance = state.totalAssignedDistance ?? state.totalDistance ?? 0;
     const completedDistance = state.totalCompletedDistance ?? state.totalDistance ?? 0;
     const assigned = state.requests.filter(request =>
@@ -40,7 +47,9 @@ export function calculateMetrics(state, activeEtas = []) {
             : 0,
         averagePickupTime: completed > 0 ? totalPickupTime / completed : 0,
         p95DeliveryTime: percentile(state.deliveryTimes, 0.95),
-        serviceLevel: completed > 0 ? (state.onTimeDeliveries / completed) * 100 : 0,
+        serviceLevel: slaEligibleOrders > 0 ? (onTimeDeliveries / slaEligibleOrders) * 100 : 0,
+        missedSla,
+        slaEligibleOrders,
         utilization: totalCourierTime > 0 ? Math.min(100, (busyTime / totalCourierTime) * 100) : 0,
         fleetThroughput: totalCourierTime > 0 ? (completed * 3600) / totalCourierTime : 0,
         averageRating: completed > 0 ? state.totalRating / completed : 0
@@ -62,6 +71,8 @@ export function summarizeRun(state, algorithm) {
         averagePickupTime: metrics.averagePickupTime,
         p95DeliveryTime: metrics.p95DeliveryTime,
         serviceLevel: metrics.serviceLevel,
+        missedSla: metrics.missedSla,
+        slaEligibleOrders: metrics.slaEligibleOrders,
         utilization: metrics.utilization,
         rating: metrics.averageRating
     };
@@ -72,7 +83,8 @@ export function aggregateMetrics(results) {
     const numericKeys = [
         'delivered', 'waiting', 'pending', 'assigned',
         'averageDistance', 'plannedAverageDistance', 'averagePickupTime',
-        'p95DeliveryTime', 'serviceLevel', 'utilization', 'rating'
+        'p95DeliveryTime', 'serviceLevel', 'missedSla', 'slaEligibleOrders',
+        'utilization', 'rating'
     ];
     const summary = {};
     numericKeys.forEach(key => {

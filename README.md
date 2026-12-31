@@ -9,6 +9,32 @@ A lightweight urban dispatch simulation for testing routing, congestion, and rea
 - Maven
 - Docker
 
+## Simulation assumptions
+
+The default map represents a generic 7.5 km by 3 km urban delivery district:
+15 by 6 intersections with 500 m between adjacent intersections. Couriers travel
+at up to 25 km/h in free-flow conditions. For an effective traffic index `t`,
+speed is `25 / (1 + 0.45 * max(t - 0.2, 0))` km/h. The model includes a
+randomized 2-5 minute restaurant pickup wait, a 45-120 second delivery handoff,
+and a 30-minute customer-facing SLA measured from order creation. Completed
+late deliveries and outstanding orders past their SLA count as misses.
+
+Low, medium, and high demand generate 10, 20, and 30 orders per simulated hour.
+The default two-hour scenario therefore creates 20, 40, or 60 orders,
+respectively. Arrival times vary within each demand interval while preserving
+its order count. Pickup and destination stations are sampled uniformly.
+Traffic, demand, and service times are seeded and replayed unchanged across
+strategies. These are explicit generic assumptions, not measurements calibrated
+from a real city; results should be interpreted as controlled comparisons, not
+field forecasts. Distance-based policies use shortest-distance routes;
+Traffic-aware dispatch matches by estimated end-to-end travel time, request
+age, and priority.
+
+Individual runs play back two simulated hours in about 60 seconds. This display
+speed does not change simulated travel speeds, service times, or SLA metrics.
+Couriers are assumed to remain on duty for the full two-hour scenario; breaks,
+shift changes, and fatigue are not modeled.
+
 ## Project structure
 
 ```text

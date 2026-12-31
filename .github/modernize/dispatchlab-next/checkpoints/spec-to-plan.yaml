@@ -127,7 +127,7 @@ requirements:
       phase: "Phase-2"
       phase_name: "Reproducible multi-seed experiments"
       items: ["2.2", "2.4"]
-    notes: "Dashboard currently needs multi-seed distributions and uncertainty views."
+    notes: "Keep same-scenario Collective comparisons distinct from advanced multi-seed statistical evidence."
   - req_id: "REQ-016"
     req_description: "Operational logs, metrics and health"
     priority: "P2"

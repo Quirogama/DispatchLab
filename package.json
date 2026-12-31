@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node --check src/main/resources/static/dispatch-logic.js && node --check src/main/resources/static/simulation-engine.js && node --check src/main/resources/static/metrics.js && node --check src/main/resources/static/app.js",
+    "build": "node --check src/main/resources/static/dispatch-logic.js && node --check src/main/resources/static/simulation-engine.js && node --check src/main/resources/static/metrics.js && node --check src/main/resources/static/app.js && node --check src/main/resources/static/dashboard.js && node --check src/main/resources/static/dashboard-model.js && node --check src/main/resources/static/i18n.js",
     "test": "node --test tests/*.test.mjs"
   }
 }

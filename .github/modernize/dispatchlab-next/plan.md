@@ -133,13 +133,20 @@ between policies, engine-version recording, pair matching, interval edge cases,
 and empty/one-observation input. Tests should use known small datasets for
 statistical correctness and fixed seeds for engine behavior.
 
-#### Plan Item 2.4 — Present evidence in the dashboard
+#### Plan Item 2.4 — Simplify results into individual and collective views
 
-Add a user-configurable multi-seed run path using the existing asynchronous job
-API. Show sample count, distributions, paired differences and uncertainty
-intervals alongside individual runs. Describe trade-offs by scenario; do not
-label one policy a universal winner. Retain existing single-run and
-single-seed comparisons.
+Make the results area a concise dashboard with two clearly named modes:
+
+- **Individual:** inspect one execution/strategy, its scenario and selected
+  metrics.
+- **Collective:** compare multiple strategies evaluated with the same generated
+  workload and seed; selecting a strategy opens its specific result details.
+
+Use summary cards, charts and a compact comparison table as the primary
+content. Move long explanations into tooltips or expandable detail. Keep a
+single-seed strategy comparison clearly labeled as a scenario comparison, not
+statistical proof. Multi-seed uncertainty is a distinct advanced result type
+and must not be confused with the same-scenario Collective comparison.
 
 ### P2 — Operations and security boundaries
 
@@ -219,8 +226,8 @@ never as passed.
 - [ ] T008 [Plan:2.1] Persist engine version, full experiment configuration, individual runs and aggregate results without removing existing single-seed experiment fields in `src/main/java/com/dispatchlab/api/experiment/ExperimentResponse.java` and the relevant repository/migration files.
 - [ ] T009 [Plan:2.2,2.3] Implement paired differences and uncertainty intervals for multi-seed results in `src/main/resources/static/metrics.js`; document the chosen method and low-sample caveat in code-adjacent documentation.
 - [ ] T010 [P] [Plan:2.3] Add fixed-seed and known-sample tests for shared scenarios, reproducibility, paired matching and interval edge cases in `tests/simulation-engine.test.mjs` and `tests/metrics.test.mjs`.
-- [ ] T011 [Plan:2.4] Add a multi-seed submission and progress/result state to `src/main/resources/static/app.js` while retaining current single-seed controls.
-- [ ] T012 [Plan:2.4] Display per-seed distributions, sample count, paired differences and uncertainty in `src/main/resources/static/dashboard.html` and `src/main/resources/static/dashboard.js`.
+- [ ] T011 [Plan:2.4] Add a clearly labeled advanced multi-seed submission path to `src/main/resources/static/app.js` without adding statistical controls to the simple individual-run flow.
+- [ ] T012 [Plan:2.4] Add Individual and Collective modes to `src/main/resources/static/dashboard.html` and `src/main/resources/static/dashboard.js`; show one execution in Individual and same-scenario strategy comparison with drill-down in Collective, moving explanatory prose to tooltips/details and keeping multi-seed analysis distinct.
 
 ### Phase 3 — P2: Operations and security
 
@@ -298,7 +305,7 @@ tests/
 | REQ-012 | Retry, dead-letter and recovery tests | 1.2, 1.3, 5.1 | Testcontainers worker recovery coverage |
 | REQ-013 | Browser/worker result equivalence | 2.1, 2.3 | normalized same-input result test |
 | REQ-014 | Stable errors and idempotency | 1.2, 3.2, 5.1 | API contract regression tests |
-| REQ-015 | Statistical dashboard evidence | 2.2, 2.4 | dashboard distributions and paired uncertainty |
+| REQ-015 | Statistical dashboard evidence | 2.2, 2.4 | distinct advanced multi-seed analysis with sample count and paired uncertainty |
 | REQ-016 | Operational logs, metrics and health | 3.1, 3.2 | correlation logs, Micrometer signals, health smoke checks |
 | REQ-017 | Accurate architecture/reliability documentation | 4.3 | README, architecture and troubleshooting/interview documentation |
 | REQ-018 | Repeatable setup and available test suites | 1.1, 5.1 | Compose, Maven, Node and Docker validation evidence |

@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DispatchLab | Experiment dashboard</title>
-    <link rel="stylesheet" href="/styles.css?v=20261118-4">
+    <link rel="stylesheet" href="/styles.css?v=20261231-1">
 </head>
 <body class="dashboard-page">
     <main class="dashboard-shell">
         <header class="dashboard-header">
             <div>
                 <a class="simulator-logo" href="/">DISPATCH<span>LAB</span></a>
-                <p class="eyebrow dashboard-eyebrow">EXPERIMENT ANALYTICS / DECISION SUPPORT</p>
-                <h1>Dispatch performance<br><em>under pressure.</em></h1>
+                <p class="eyebrow dashboard-eyebrow">RESULTS DASHBOARD</p>
+                <h1>Results<br><em>from the run.</em></h1>
             </div>
             <div class="dashboard-actions">
                 <div class="ui-preferences" aria-label="Interface preferences">
@@ -20,71 +20,47 @@
                     <span>THEME</span><button type="button" data-theme="dark">DARK</button><button type="button" data-theme="light">LIGHT</button>
                 </div>
                 <a class="secondary-action dashboard-link" href="/simulator.html">Back to simulator</a>
-                <button class="primary-action dashboard-link" id="exportDashboardButton" type="button">Export analysis</button>
+                <button class="primary-action dashboard-link" id="exportDashboardButton" type="button">Export results</button>
             </div>
         </header>
 
         <section class="dashboard-context" id="dashboardContext" aria-live="polite"></section>
         <section class="dashboard-empty" id="dashboardEmpty" hidden>
-            <p class="eyebrow">NO EXPERIMENT LOADED</p>
-            <h2>Run a comparison to build your first dashboard.</h2>
+            <p class="eyebrow">NO RESULTS FOUND</p>
+            <h2>Run a simulation to see its results here.</h2>
             <a class="primary-action dashboard-link" href="/simulator.html">Open simulator</a>
         </section>
 
         <div id="dashboardContent" hidden>
-            <section class="dashboard-kpis" id="dashboardKpis" aria-label="Experiment summary"></section>
-
-            <section class="dashboard-grid">
-                <article class="dashboard-card chart-card">
-                    <div class="card-heading">
-                        <div><p class="eyebrow">THROUGHPUT</p><h2>Orders delivered</h2></div>
-                        <span class="chart-note">higher is better</span>
-                    </div>
-                    <div class="horizontal-chart" id="throughputChart"></div>
-                </article>
-                <article class="dashboard-card chart-card">
-                    <div class="card-heading">
-                        <div><p class="eyebrow">SERVICE QUALITY</p><h2>SLA and rating</h2></div>
-                        <span class="chart-note">two indicators</span>
-                    </div>
-                    <div class="quality-chart" id="qualityChart"></div>
-                </article>
-                <article class="dashboard-card outcome-card">
-                    <div class="card-heading">
-                    <div><p class="eyebrow">STRATEGY SHARE</p><h2>Who moved the most orders?</h2></div>
-                    <span class="chart-note">four strategy comparison</span>
-                    </div>
-                    <div class="outcome-content">
-                        <div class="outcome-donut" id="outcomeDonut" role="img" aria-label="Workload outcome chart">
-                        <strong id="outcomePercent">0</strong>
-                        <span>orders delivered</span>
-                        </div>
-                        <div class="outcome-legend" id="outcomeLegend"></div>
-                    </div>
-                </article>
+            <section class="dashboard-mode-switch" role="tablist" aria-label="Results view">
+                <button id="individualModeButton" type="button" role="tab" aria-controls="individualView" aria-selected="true">Individual</button>
+                <button id="collectiveModeButton" type="button" role="tab" aria-controls="collectiveView" aria-selected="false">Collective</button>
             </section>
 
-            <section class="dashboard-card">
+            <section class="dashboard-card dashboard-view" id="individualView" role="tabpanel" aria-labelledby="individualModeButton">
                 <div class="card-heading">
-                    <div><p class="eyebrow">TRADE-OFF MATRIX</p><h2>Compare every strategy</h2></div>
-                    <span class="chart-note">same seed / same requests / single-seed evidence</span>
+                    <div><p class="eyebrow">ONE STRATEGY</p><h2 id="individualTitle">Run details</h2></div>
+                    <label class="strategy-select-wrap" id="strategySelectWrap" hidden>
+                        <span>Strategy</span>
+                        <select id="strategySelect" aria-label="Select strategy"></select>
+                    </label>
                 </div>
-                <div class="dashboard-table-wrap">
-                    <table class="dashboard-table">
-                        <thead><tr><th>Strategy</th><th>Delivered</th><th>Pending</th><th>Avg. distance</th><th>Pickup time</th><th>Slowest 5%</th><th>SLA</th><th>Fleet throughput</th><th>Rating</th></tr></thead>
-                        <tbody id="dashboardTableBody"></tbody>
-                    </table>
-                </div>
+                <section class="dashboard-kpis" id="individualKpis" aria-label="Selected run metrics"></section>
+                <dl class="dashboard-detail-grid" id="individualDetails"></dl>
             </section>
 
-            <section class="dashboard-insights">
-                <div><p class="eyebrow">READOUT</p><h2>What this run tells us</h2></div>
-                <div class="insight-list" id="insightList"></div>
+            <section class="dashboard-card dashboard-view" id="collectiveView" role="tabpanel" aria-labelledby="collectiveModeButton" hidden>
+                <div class="card-heading">
+                    <div><p class="eyebrow">SAME SCENARIO</p><h2>Compare strategies</h2></div>
+                    <span class="chart-note">Same seed and workload</span>
+                </div>
+                <div class="collective-list" id="collectiveResults"></div>
+                <p class="dashboard-footnote">This compares one scenario; it is not a multi-seed statistical analysis.</p>
             </section>
         </div>
 
         <footer class="footer-note"><a href="/simulator.html">Run another scenario</a><span>Dispatch decisions under pressure.</span></footer>
     </main>
-    <script type="module" src="/dashboard.js?v=20261125-1"></script>
+    <script type="module" src="/dashboard.js?v=20261231-5"></script>
 </body>
 </html>

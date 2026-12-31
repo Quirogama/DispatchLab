@@ -1,8 +1,22 @@
-function calculateCongestion(from, to) {
-  const corridorBias = (from.x === 3 || from.x === 8 || to.x === 3 || to.x === 8) ? 0.8 : 0;
-  const verticalBias = (from.y === 2 || from.y === 5 || to.y === 2 || to.y === 5) ? 0.5 : 0;
-  const centerBias = (from.x >= 4 && from.x <= 7 && from.y >= 2 && from.y <= 5) ? 0.45 : 0;
-  return 0.2 + corridorBias + verticalBias + centerBias;
+export const GRID_EDGE_DISTANCE_KM = 0.5;
+
+function calculateCongestion(from, to, columns, rows) {
+  const midpointX = (from.x + to.x) / 2;
+  const midpointY = (from.y + to.y) / 2;
+  const centerX = (columns - 1) / 2;
+  const centerY = (rows - 1) / 2;
+  const radiusX = Math.max(1, columns * 0.32);
+  const radiusY = Math.max(1, rows * 0.4);
+  const distanceFromCenter = Math.hypot(
+    (midpointX - centerX) / radiusX,
+    (midpointY - centerY) / radiusY
+  );
+  const centrality = Math.max(0, 1 - distanceFromCenter);
+  const centralArterial = (
+    (from.x === to.x && Math.abs(midpointX - centerX) <= 0.5) ||
+    (from.y === to.y && Math.abs(midpointY - centerY) <= 1)
+  ) ? centrality * 0.2 : 0;
+  return 0.25 + (1.53 * Math.pow(centrality, 1.2)) + centralArterial;
 }
 
 export function buildGridGraph({ columns = 12, rows = 8 } = {}) {
@@ -32,7 +46,7 @@ export function buildGridGraph({ columns = 12, rows = 8 } = {}) {
 
       candidateNeighbors.forEach((neighbor) => {
         if (neighbor.x < 0 || neighbor.y < 0 || neighbor.x >= columns || neighbor.y >= rows) return;
-        const congestion = calculateCongestion(current, neighbor);
+        const congestion = calculateCongestion(current, neighbor, columns, rows);
         neighbors.push({
           x: neighbor.x,
           y: neighbor.y,
@@ -172,14 +186,11 @@ export function shortestPath(graph, start, end, edgeCost = edge => edge.weight ?
 }
 
 export function nodeDistance(graph, start, end) {
-  const route = shortestPath(graph, start, end);
+  const route = shortestPath(graph, start, end, () => 1);
   let total = 0;
 
   for (let index = 0; index < route.length - 1; index += 1) {
-    const from = route[index];
-    const to = route[index + 1];
-    const edge = getEdge(graph, from, to);
-    total += edge ? (edge.weight ?? 1) : 1;
+    total += GRID_EDGE_DISTANCE_KM;
   }
 
   return total;

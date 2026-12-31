@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DispatchLab | City Simulator</title>
-    <link rel="stylesheet" href="/styles.css?v=20261124-2">
+    <link rel="stylesheet" href="/styles.css?v=20261231-2">
 </head>
 <body class="simulator-page">
     <main class="shell">
@@ -45,7 +45,7 @@
                 <div class="board-wrap">
                     <canvas id="board" role="img" aria-label="Interactive courier dispatch map. Click an intersection to place a delivery request."></canvas>
                     <div class="board-hint">Click an intersection to place a delivery request</div>
-                    <div class="board-signal"><span class="live-dot"></span>NETWORK ACTIVE <i></i> TRAFFIC WEIGHTED</div>
+                    <div class="board-signal"><span class="live-dot"></span>LIVE TRAFFIC</div>
                 </div>
                 <div class="timeline">
                     <span class="timeline-label">T+ <strong id="clock">00:00</strong></span>
@@ -54,47 +54,28 @@
                 </div>
                 <div class="comparison-progress" id="comparisonProgressWrap" aria-live="polite">
                     <div class="comparison-progress-heading">
-                        <span id="comparisonProgressLabel">Comparison ready</span>
-                        <span>same workload</span>
+                        <span id="comparisonProgressLabel">Ready</span>
+                        <span>same seed</span>
                     </div>
                     <progress id="comparisonProgress" max="100" value="0"></progress>
                     <div class="strategy-progress-list" id="strategyProgressList">
-                        <div class="strategy-progress" data-strategy-progress="first_available"><span>Naive: first available courier</span><progress max="100" value="0"></progress></div>
-                        <div class="strategy-progress" data-strategy-progress="independent"><span>Couriers choose individually</span><progress max="100" value="0"></progress></div>
-                        <div class="strategy-progress" data-strategy-progress="self_selection"><span>Couriers choose with incentives</span><progress max="100" value="0"></progress></div>
-                        <div class="strategy-progress" data-strategy-progress="traffic"><span>Traffic-aware assignment</span><progress max="100" value="0"></progress></div>
+                        <div class="strategy-progress" data-strategy-progress="first_available"><span>First available strategy</span><progress max="100" value="0"></progress></div>
+                        <div class="strategy-progress" data-strategy-progress="independent"><span>Independent strategy</span><progress max="100" value="0"></progress></div>
+                        <div class="strategy-progress" data-strategy-progress="self_selection"><span>Self-selection strategy</span><progress max="100" value="0"></progress></div>
+                        <div class="strategy-progress" data-strategy-progress="traffic"><span>Traffic-aware strategy</span><progress max="100" value="0"></progress></div>
                     </div>
                 </div>
             </div>
 
             <aside class="control-panel">
-                <section class="first-run-guide" aria-label="How to use the simulator">
-                    <div class="section-title"><span>START</span><h2>Run your first study</h2></div>
-                    <ol>
-                        <li>
-                            <span class="guide-icon guide-icon-rule" aria-hidden="true">01</span>
-                            <div><strong>Choose a rule</strong><span>or keep the recommended baseline.</span></div>
-                        </li>
-                        <li>
-                            <span class="guide-icon guide-icon-play" aria-hidden="true"></span>
-                            <div><strong>Press Start</strong><span>and watch the fleet respond.</span></div>
-                        </li>
-                        <li>
-                            <span class="guide-icon guide-icon-compare" aria-hidden="true"></span>
-                            <div><strong>Compare strategies</strong><span>using the same requests.</span></div>
-                        </li>
-                    </ol>
-                </section>
                 <section class="control-section algorithm-section">
-                    <div class="section-title"><span>01</span><h2>How orders are assigned</h2></div>
-                    <label class="select-label" for="algorithm">Choose a dispatch strategy</label>
+                    <div class="section-title"><span>01</span><h2>Strategy</h2></div>
                     <select id="algorithm">
-                        <option value="first_available" selected>Naive: first available courier</option>
-                        <option value="independent">Couriers choose individually</option>
-                        <option value="self_selection">Couriers choose with incentives</option>
-                        <option value="traffic">Traffic-aware assignment</option>
+                        <option value="first_available" selected>First available strategy</option>
+                        <option value="independent">Independent strategy</option>
+                        <option value="self_selection">Self-selection strategy</option>
+                        <option value="traffic">Traffic-aware strategy</option>
                     </select>
-                    <p class="algorithm-note" id="algorithmNote">The first available courier takes the next order immediately and follows a random route without considering traffic. Simple, but not always efficient.</p>
                 </section>
 
                 <section class="control-section scenario-section">
@@ -107,32 +88,27 @@
                 </section>
 
                 <section class="control-section metrics-section">
-                    <div class="section-title"><span>03</span><h2>Telemetry</h2></div>
+                    <div class="section-title"><span>03</span><h2>Live metrics</h2></div>
                     <div class="metrics-grid">
-                        <div class="metric"><span class="metric-label" tabindex="0" title="Orders completed by a courier." data-tooltip="Orders completed by a courier.">Delivered <b aria-hidden="true">?</b></span><strong id="delivered">0</strong></div>
-                        <div class="metric"><span class="metric-label" tabindex="0" title="Orders still waiting for a courier." data-tooltip="Orders still waiting for a courier.">Waiting <b aria-hidden="true">?</b></span><strong id="waiting">0</strong></div>
-                        <div class="metric"><span class="metric-label" tabindex="0" title="Average weighted street distance for completed orders." data-tooltip="Average weighted street distance for completed orders.">Avg. distance <b aria-hidden="true">?</b></span><strong id="distance">0.0</strong></div>
-                        <div class="metric"><span class="metric-label" tabindex="0" title="Percentage of completed orders delivered within the target time." data-tooltip="Percentage delivered within the target time.">On-time delivery <b aria-hidden="true">?</b></span><strong id="serviceLevel">0%</strong></div>
-                        <div class="metric"><span class="metric-label" tabindex="0" title="Average time an order spends waiting before pickup." data-tooltip="Average time before pickup.">Avg. wait time <b aria-hidden="true">?</b></span><strong id="waitTime">0.0s</strong></div>
-                        <div class="metric"><span class="metric-label" tabindex="0" title="Estimated time until active couriers reach their pickup locations." data-tooltip="Estimated time until active couriers reach pickup.">Avg. ETA <b aria-hidden="true">?</b></span><strong id="eta">0s</strong></div>
-                        <div class="metric"><span class="metric-label" tabindex="0" title="Percentage of available courier time spent handling orders." data-tooltip="Percentage of courier time spent handling orders.">Fleet busy time <b aria-hidden="true">?</b></span><strong id="utilization">0%</strong></div>
-                        <div class="metric"><span class="metric-label" tabindex="0" title="Delivery time for the slowest 5% of completed orders." data-tooltip="Delivery time for the slowest 5% of orders.">Slowest 5% delivery <b aria-hidden="true">?</b></span><strong id="p95Delivery">0s</strong></div>
+                        <div class="metric"><span>Delivered</span><strong id="delivered">0</strong></div>
+                        <div class="metric"><span>Waiting</span><strong id="waiting">0</strong></div>
+                        <div class="metric"><span>On-time</span><strong id="serviceLevel">0%</strong></div>
+                        <div class="metric"><span>P95 time</span><strong id="p95Delivery">0s</strong></div>
                     </div>
                 </section>
 
                 <section class="control-section results-section">
-                    <div class="section-title"><span>05</span><h2>Run comparison</h2></div>
-                    <p class="comparison-note">Same scenario, different dispatch rules.</p>
-                    <button class="secondary-action record-button" id="recordButton" type="button">Record current result</button>
+                    <div class="section-title"><span>04</span><h2>Results</h2></div>
+                    <button class="secondary-action record-button" id="recordButton" type="button">Record run</button>
                     <div class="export-actions">
                         <button class="secondary-action" id="exportJsonButton" type="button">Export JSON</button>
                         <button class="secondary-action" id="exportCsvButton" type="button">Export CSV</button>
-                        <button class="primary-action dashboard-button" id="reportButton" type="button" hidden>Open analysis dashboard</button>
+                        <button class="primary-action dashboard-button" id="reportButton" type="button" hidden>Detailed results</button>
                     </div>
                     <div class="results-list" id="resultsList"></div>
                 </section>
 
-                <p class="status-line" id="statusLine" aria-live="polite">Ready for a new scenario.</p>
+                <p class="status-line" id="statusLine" aria-live="polite">Ready.</p>
             </aside>
 
         </section>
@@ -143,13 +119,22 @@
         <form method="dialog">
             <p class="eyebrow">RUN COMPARISON</p>
             <h2>Compare four strategies?</h2>
-            <p>This replays 60 simulated minutes four times using the same requests. The visual replay is accelerated and can be paused.</p>
+            <p>This replays 120 simulated minutes four times using the same requests. The visual replay is accelerated and can be paused.</p>
             <div class="dialog-actions">
                 <button class="secondary-action" value="cancel">Cancel</button>
                 <button class="primary-action" id="confirmCompareButton" value="confirm">Continue</button>
             </div>
         </form>
     </dialog>
-    <script type="module" src="/app.js?v=20261125-5"></script>
+    <dialog class="results-dialog" id="resultsDialog" aria-labelledby="resultsDialogTitle">
+        <p class="eyebrow">SIMULATION COMPLETE</p>
+        <h2 id="resultsDialogTitle">See detailed results?</h2>
+        <p>Review this run or compare strategies in the dashboard.</p>
+        <div class="dialog-actions">
+            <button class="secondary-action" id="closeResultsDialogButton" type="button">Not now</button>
+            <button class="primary-action" id="viewDetailedResultsButton" type="button">View results</button>
+        </div>
+    </dialog>
+    <script type="module" src="/app.js?v=20261231-15"></script>
 </body>
 </html>

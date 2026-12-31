@@ -1,6 +1,6 @@
-import { nearestNode, getEffectiveTraffic, getEdge } from './dispatch-logic.js?v=20261125-5';
-import { calculateMetrics, summarizeRun } from './metrics.js?v=20261124-2';
-import { t } from './i18n.js?v=20261125-1';
+import { nearestNode, getEffectiveTraffic, getEdge } from './dispatch-logic.js?v=20261230-7';
+import { calculateMetrics, summarizeRun } from './metrics.js?v=20261230-1';
+import { t } from './i18n.js?v=20261231-5';
 import {
     addSimulationRequest,
     advanceSimulation,
@@ -8,8 +8,7 @@ import {
     DEFAULT_DEMAND_DELAY_SECONDS,
     SIMULATION_STEP_MILLISECONDS,
     generateScenarioEvents,
-    travelTime
-} from './simulation-engine.js?v=20261125-5';
+} from './simulation-engine.js?v=20261230-10';
 
 const canvas = document.querySelector('#board');
 const context = canvas.getContext('2d');
@@ -23,7 +22,7 @@ const exportCsvButton = document.querySelector('#exportCsvButton');
 const reportButton = document.querySelector('#reportButton');
 const runState = document.querySelector('#runState');
 const statusLine = document.querySelector('#statusLine');
-const algorithmNote = document.querySelector('#algorithmNote');
+const resultsDialog = document.querySelector('#resultsDialog');
 const singleRunControls = [
     algorithmInput,
     demandInput,
@@ -32,25 +31,21 @@ const singleRunControls = [
     document.querySelector('#recordButton')
 ];
 const grid = { columns: 15, rows: 6 };
-const SIMULATION_DURATION_SECONDS = 3600;
-const SINGLE_RUN_SPEED = 24;
+const SIMULATION_DURATION_SECONDS = 7200;
+const SINGLE_RUN_SPEED = 120;
+const SINGLE_RUN_STEP_MILLISECONDS = 100;
 const MAX_FRAME_DELTA_MS = 50;
 let singleRunAccumulator = 0;
+let previousCourierPositions = null;
 const canvasRatio = 5.25 / grid.columns;
 const depots = [{ x: 1, y: 1 }, { x: 13, y: 1 }, { x: 2, y: 4 }, { x: 12, y: 4 }];
 const requestColors = ['#e5684c', '#f09b52', '#c94f59'];
 const courierNames = ['Maya', 'Leo', 'Nora', 'Sam', 'Iris', 'Alex', 'Zoe', 'Noah', 'Lina', 'Kai'];
-const algorithmNotes = {
-    independent: 'Each courier decides whether to accept a nearby order after a brief 20-second delay.',
-    self_selection: 'Couriers choose orders using urgency, distance, traffic, and an incentive after a brief 10-second decision.',
-    first_available: 'The first available courier takes the next order immediately and follows a random route without considering traffic. Simple, but not always efficient.',
-    traffic: 'The system chooses the courier with the fastest route through current traffic.'
-};
 const algorithmLabels = {
-    first_available: 'Naive: first available courier',
-    independent: 'Couriers choose individually',
-    self_selection: 'Couriers choose with incentives',
-    traffic: 'Traffic-aware assignment',
+    first_available: 'First available strategy',
+    independent: 'Independent strategy',
+    self_selection: 'Self-selection strategy',
+    traffic: 'Traffic-aware strategy',
     nearest: 'Nearest courier'
 };
 let state;
@@ -91,7 +86,13 @@ function createState() {
     });
 }
 
-function demandDelay() { return [56, DEFAULT_DEMAND_DELAY_SECONDS, 17][Number(demandInput.value) - 1]; }
+function demandDelay() { return [360, DEFAULT_DEMAND_DELAY_SECONDS, 120][Number(demandInput.value) - 1]; }
+
+function updateDemandValue() {
+    const demandRate = Math.round(3600 / demandDelay());
+    const intensity = t(['Low', 'Medium', 'High'][Number(demandInput.value) - 1]);
+    document.querySelector('#demandValue').textContent = `${intensity} · ${demandRate} ${t('orders/hour')}`;
+}
 
 function addRequest(station, destination) {
     addSimulationRequest(state, station, destination);
@@ -158,7 +159,7 @@ function drawStreetNetwork(width, height) {
     });
 }
 
-function draw() {
+function draw(interpolation = 1) {
     const width = canvas.clientWidth;
     const height = width * canvasRatio;
     context.clearRect(0, 0, width, height);
@@ -216,8 +217,15 @@ function draw() {
         context.stroke();
     });
 
-    state.couriers.forEach(courier => {
-        const courierPoint = point(courier, width, height);
+    state.couriers.forEach((courier, index) => {
+        const previous = previousCourierPositions?.[index];
+        const displayCourier = previous
+            ? {
+                x: previous.x + (courier.x - previous.x) * interpolation,
+                y: previous.y + (courier.y - previous.y) * interpolation
+            }
+            : courier;
+        const courierPoint = point(displayCourier, width, height);
         const size = 12;
 
         const currentNode = { x: Math.round(courier.x), y: Math.round(courier.y) };
@@ -226,7 +234,7 @@ function draw() {
         const currentEdge = nextNode ? getEdge(state.graph, currentNode, nextNode) : null;
         const trafficLevel = currentEdge ? getEffectiveTraffic(currentEdge) : 0.2;
         const isInTraffic = trafficLevel > 1.3;
-        const isCarryingOrder = courier.status === 'delivering';
+        const isCarryingOrder = courier.status === 'delivering' || courier.status === 'at-dropoff';
         const courierColor = isCarryingOrder ? '#f4c95d' : '#3c6ecf';
 
         context.fillStyle = courierColor;
@@ -247,50 +255,37 @@ function draw() {
 }
 
 function updateMetrics() {
-    const activeEtas = state.couriers
-        .filter(c => c.request && c.status === 'to-pickup')
-        .map(c => estimateArrival(c, c.request.pickup));
-    const metrics = calculateMetrics(state, activeEtas);
+    const metrics = calculateMetrics(state);
 
     document.querySelector('#delivered').textContent = metrics.delivered;
     document.querySelector('#waiting').textContent = metrics.waiting;
-    document.querySelector('#distance').textContent = metrics.averageDistance.toFixed(1);
     document.querySelector('#serviceLevel').textContent = `${metrics.serviceLevel.toFixed(0)}%`;
-    document.querySelector('#waitTime').textContent = `${metrics.averageWaitTime.toFixed(1)}s`;
-    document.querySelector('#eta').textContent = `${metrics.averageEta.toFixed(0)}s`;
-    document.querySelector('#utilization').textContent = `${metrics.utilization.toFixed(0)}%`;
-    document.querySelector('#p95Delivery').textContent = `${metrics.p95DeliveryTime.toFixed(0)}s`;
+    document.querySelector('#p95Delivery').textContent = `${(metrics.p95DeliveryTime / 60).toFixed(1)}m`;
     const minutes = Math.floor(state.elapsed / 60).toString().padStart(2, '0');
     const seconds = Math.floor(state.elapsed % 60).toString().padStart(2, '0');
     document.querySelector('#clock').textContent = `${minutes}:${seconds}`;
     document.querySelector('#timelineFill').style.transform = `scaleX(${Math.min(state.elapsed / SIMULATION_DURATION_SECONDS, 1)})`;
 }
 
-function estimateArrival(courier, target) {
-    if (!courier.request) return 0;
-    return travelTime(
-        state.graph,
-        { x: Math.round(courier.x), y: Math.round(courier.y) },
-        target
-    ) * 222;
-}
-
 function renderResults() {
     const resultsList = document.querySelector('#resultsList');
     reportButton.hidden = experimentResults.length === 0;
-    resultsList.innerHTML = experimentResults.length === 0
-        ? `<p class="empty-results">${t('Run a scenario and record its result.')}</p>`
-        : experimentResults.map(result => `
-            <div class="result-row">
-                <strong>${escapeHtml(t(algorithmLabels[result.algorithm] ?? result.algorithm))}</strong>
-                <span class="result-metric ${resultClass(result, 'delivered', true)}">${result.delivered} ${t('Delivered').toLowerCase()}</span>
-                <span class="result-metric ${resultClass(result, 'pending', false)}">${result.pending} ${t('Pending').toLowerCase()}</span>
-                <span class="result-metric ${resultClass(result, 'p95DeliveryTime', false)}">${result.p95DeliveryTime.toFixed(0)}s ${t('Slowest 5% delivery').toLowerCase()}</span>
-                <span class="result-metric ${resultClass(result, 'serviceLevel', true)}">${result.serviceLevel.toFixed(0)}% SLA</span>
-                <span class="result-metric ${resultClass(result, 'fleetThroughput', true)}">${result.fleetThroughput.toFixed(1)} ${t('orders/rider-hour')}</span>
-                <span class="result-metric ${resultClass(result, 'rating', true)}">${result.rating.toFixed(1)} rating</span>
-            </div>
-        `).join('');
+    resultsList.hidden = experimentResults.length === 0;
+    if (experimentResults.length === 0) {
+        resultsList.innerHTML = '';
+        return;
+    }
+    resultsList.innerHTML = experimentResults.map(result => `
+        <div class="result-row">
+            <strong>${escapeHtml(t(algorithmLabels[result.algorithm] ?? result.algorithm))}</strong>
+            <span class="result-metric ${resultClass(result, 'delivered', true)}">${result.delivered} ${t('Delivered').toLowerCase()}</span>
+            <span class="result-metric ${resultClass(result, 'serviceLevel', true)}">${result.serviceLevel.toFixed(0)}% SLA</span>
+        </div>
+    `).join('');
+}
+
+function showResultsDialog() {
+    if (!resultsDialog.open) resultsDialog.showModal();
 }
 
 function summarizeForDisplay(simulationState, algorithm) {
@@ -298,8 +293,9 @@ function summarizeForDisplay(simulationState, algorithm) {
     return { ...result, fleetThroughput: calculateMetrics(simulationState).fleetThroughput };
 }
 
-function saveDashboardSnapshot(results) {
+function saveDashboardSnapshot(results, mode = 'individual') {
     localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify({
+        mode,
         savedAt: new Date().toISOString(),
         seed: readSeed(),
         courierCount: Number(courierInput.value),
@@ -314,7 +310,6 @@ function openDashboard() {
         statusLine.textContent = t('Run or compare a scenario before opening the dashboard.');
         return;
     }
-    saveDashboardSnapshot(experimentResults);
     window.location.href = '/dashboard.html';
 }
 
@@ -342,7 +337,7 @@ async function saveExperimentResults(results) {
         seed,
         durationSeconds: SIMULATION_DURATION_SECONDS,
         courierCount: Number(courierInput.value),
-        results: results.map(({ fleetThroughput, ...result }) => result)
+        results: results.map(({ fleetThroughput, missedSla, slaEligibleOrders, ...result }) => result)
     };
 
     const response = await fetch('/api/experiments', {
@@ -447,7 +442,7 @@ function finishSingleSimulation(error) {
 
     const result = summarizeForDisplay(state, singleRunAlgorithm);
     experimentResults.push(result);
-    saveDashboardSnapshot(experimentResults);
+    saveDashboardSnapshot([result]);
     renderResults();
     setSingleRunProgress(singleRunAlgorithm, 1);
     runState.textContent = 'COMPLETED';
@@ -460,6 +455,7 @@ function finishSingleSimulation(error) {
         .catch(saveError => {
             statusLine.textContent = `${t('Run kept locally. Server save unavailable')} (${saveError.message}).`;
         });
+    showResultsDialog();
 }
 
 function runSingleSimulation() {
@@ -487,6 +483,7 @@ function runSingleSimulation() {
         scenarioEvents,
         demandDelay: demandDelay()
     });
+    previousCourierPositions = null;
     state.running = false;
     singleRunActive = true;
     singleRunPaused = false;
@@ -515,8 +512,10 @@ async function runComparison() {
     const courierCount = Number(courierInput.value);
     const durationSeconds = SIMULATION_DURATION_SECONDS;
     const stepMilliseconds = SIMULATION_STEP_MILLISECONDS;
-    const replayStepsPerTick = 3;
+    const replayStepsPerTick = 4;
+    const comparisonSpeed = 2.85;
     const replayDelay = 1;
+    let comparisonCompleted = false;
     const scenarioEvents = generateScenarioEvents({
         grid,
         seed,
@@ -560,18 +559,24 @@ async function runComparison() {
 
             statusLine.textContent = `${t('Comparing')} ${label} (${index + 1}/${algorithms.length})...`;
             setComparisonProgress(index, 0);
-            for (let elapsed = 0; elapsed < durationSeconds * 1000; elapsed += stepMilliseconds * replayStepsPerTick) {
+            let elapsed = 0;
+            while (elapsed < durationSeconds * 1000) {
                 await waitForComparisonResume();
                 if (comparisonCancelled) break;
-                for (let step = 0; step < replayStepsPerTick; step += 1) {
+                const targetElapsed = Math.min(
+                    elapsed + (stepMilliseconds * replayStepsPerTick * comparisonSpeed),
+                    durationSeconds * 1000
+                );
+                while (state.elapsed * 1000 < targetElapsed) {
                     advanceSimulation(state, stepMilliseconds);
                 }
+                elapsed = targetElapsed;
                 if (!document.hidden) {
                     updateMetrics();
                     draw();
                     setComparisonProgress(
                         index,
-                        Math.min((elapsed + (stepMilliseconds * replayStepsPerTick)) / (durationSeconds * 1000), 1)
+                        Math.min(elapsed / (durationSeconds * 1000), 1)
                     );
                 }
                 await wait(replayDelay);
@@ -593,7 +598,8 @@ async function runComparison() {
 
             experimentResults.splice(0, experimentResults.length, ...benchmarkResults);
             renderResults();
-            saveDashboardSnapshot(benchmarkResults);
+            saveDashboardSnapshot(benchmarkResults, 'collective');
+            comparisonCompleted = true;
             statusLine.textContent = t('Comparison complete. Saving experiment...');
             saveExperimentResults(benchmarkResults)
                 .then(saved => {
@@ -622,6 +628,7 @@ async function runComparison() {
         updateMetrics();
         draw();
     }
+    if (comparisonCompleted) showResultsDialog();
 }
 
 function downloadExperimentResults(format) {
@@ -633,12 +640,13 @@ function downloadExperimentResults(format) {
     const content = format === 'json'
         ? JSON.stringify(experimentResults, null, 2)
         : [
-            'algorithm,seed,couriers,delivered,waiting,pending,assigned,averageDistance,plannedAverageDistance,averagePickupTime,p95DeliveryTime,serviceLevel,utilization,fleetThroughput,rating',
+            'algorithm,seed,couriers,delivered,waiting,pending,assigned,averageDistanceKm,plannedAverageDistanceKm,averagePickupTimeSeconds,p95DeliveryTimeSeconds,serviceLevel,missedSla,slaEligibleOrders,utilization,fleetThroughput,rating',
             ...experimentResults.map(result => [
                 result.algorithm, result.seed, result.couriers, result.delivered, result.waiting,
                 result.pending, result.assigned, result.averageDistance.toFixed(2),
                 result.plannedAverageDistance.toFixed(2), result.averagePickupTime.toFixed(2),
                 result.p95DeliveryTime.toFixed(2), result.serviceLevel.toFixed(2),
+                result.missedSla, result.slaEligibleOrders,
                 result.utilization.toFixed(2), result.fleetThroughput.toFixed(2), result.rating.toFixed(2)
             ].map(value => `"${String(value).replaceAll('"', '""')}"`).join(','))
         ].join('\n');
@@ -660,10 +668,11 @@ function frame(timestamp) {
             lastSingleRunFrame = timestamp;
             singleRunAccumulator += wallDelta * SINGLE_RUN_SPEED;
             try {
-                while (singleRunAccumulator >= SIMULATION_STEP_MILLISECONDS &&
+                while (singleRunAccumulator >= SINGLE_RUN_STEP_MILLISECONDS &&
                        state.elapsed * 1000 < SIMULATION_DURATION_SECONDS * 1000) {
-                    advanceSimulation(state, SIMULATION_STEP_MILLISECONDS);
-                    singleRunAccumulator -= SIMULATION_STEP_MILLISECONDS;
+                    previousCourierPositions = state.couriers.map(({ x, y }) => ({ x, y }));
+                    advanceSimulation(state, SINGLE_RUN_STEP_MILLISECONDS);
+                    singleRunAccumulator -= SINGLE_RUN_STEP_MILLISECONDS;
                     if (state.elapsed * 1000 >= SIMULATION_DURATION_SECONDS * 1000) {
                         singleRunAccumulator = 0;
                         break;
@@ -682,7 +691,10 @@ function frame(timestamp) {
     } else {
         lastSingleRunFrame = null;
     }
-    draw();
+    const interpolation = singleRunActive && previousCourierPositions
+        ? Math.min(singleRunAccumulator / SINGLE_RUN_STEP_MILLISECONDS, 1)
+        : 1;
+    draw(interpolation);
     animationFrame = requestAnimationFrame(frame);
 }
 
@@ -701,6 +713,7 @@ function toggleRunning() {
         singleRunPaused = !singleRunPaused;
         lastSingleRunFrame = null;
         singleRunAccumulator = 0;
+        previousCourierPositions = null;
         playButton.innerHTML = singleRunPaused
             ? `<span id="playIcon">></span> ${t('Resume simulation')}`
             : `<span id="playIcon">||</span> ${t('Pause simulation')}`;
@@ -715,6 +728,7 @@ function toggleRunning() {
 
 function reset() {
     singleRunAccumulator = 0;
+    previousCourierPositions = null;
     if (comparisonRunning) {
         comparisonCancelled = true;
         comparisonPaused = false;
@@ -748,13 +762,10 @@ function reset() {
 }
 
 algorithmInput.addEventListener('change', () => {
-    algorithmNote.textContent = t(algorithmNotes[algorithmInput.value]);
     state.algorithm = algorithmInput.value;
     draw();
 });
-demandInput.addEventListener('input', () => {
-    document.querySelector('#demandValue').textContent = t(['Low', 'Medium', 'High'][Number(demandInput.value) - 1]);
-});
+demandInput.addEventListener('input', updateDemandValue);
 document.querySelector('#seed').addEventListener('change', reset);
 courierInput.addEventListener('input', () => {
     document.querySelector('#courierValue').textContent = `${courierInput.value} ${t('riders')}`;
@@ -770,6 +781,12 @@ document.querySelector('#confirmCompareButton').addEventListener('click', event 
     event.preventDefault();
     compareDialog.close();
     runComparison();
+});
+document.querySelector('#viewDetailedResultsButton').addEventListener('click', () => {
+    window.location.href = '/dashboard.html';
+});
+document.querySelector('#closeResultsDialogButton').addEventListener('click', () => {
+    resultsDialog.close();
 });
 exportJsonButton.addEventListener('click', () => downloadExperimentResults('json'));
 exportCsvButton.addEventListener('click', () => downloadExperimentResults('csv'));
@@ -806,10 +823,10 @@ resizeCanvas();
 updateMetrics();
 renderResults();
 document.addEventListener('dispatchlab:language', () => {
-    algorithmNote.textContent = t(algorithmNotes[algorithmInput.value]);
-    document.querySelector('#demandValue').textContent = t(['Low', 'Medium', 'High'][Number(demandInput.value) - 1]);
+    updateDemandValue();
     document.querySelector('#courierValue').textContent = `${courierInput.value} ${t('riders')}`;
     renderResults();
 });
+updateDemandValue();
 document.addEventListener('dispatchlab:theme', draw);
 animationFrame = requestAnimationFrame(frame);
