@@ -6,13 +6,13 @@ import {
   recomputeEdgeWeights,
   shortestPath,
   orderRequests
-} from './dispatch-logic.js?v=20261230-7';
+} from './dispatch-logic.js?v=20261230-8';
 
 export const DEFAULT_DEMAND_DELAY_SECONDS = 180;
 export const FREE_FLOW_SPEED_KMH = 25;
 export const DEFAULT_SERVICE_TARGET_SECONDS = 1800;
 export const SIMULATION_STEP_MILLISECONDS = 2000;
-export const SIMULATION_ENGINE_VERSION = '20261230-10';
+export const SIMULATION_ENGINE_VERSION = '20261230-11';
 export const PICKUP_WAIT_MIN_SECONDS = 120;
 export const PICKUP_WAIT_MAX_SECONDS = 300;
 export const DROPOFF_SERVICE_MIN_SECONDS = 45;
@@ -75,7 +75,7 @@ function roadDistance(graph, from, to) {
 }
 
 function roadRoute(graph, from, to) {
-  return shortestPath(graph, from, to, () => 1);
+  return shortestPath(graph, from, to, edge => edge.distanceKm ?? GRID_EDGE_DISTANCE_KM);
 }
 
 function streetDistance(graph, from, to) {
@@ -92,7 +92,8 @@ function trafficSlowdown(edge) {
 }
 
 export function edgeTravelTimeSeconds(edge) {
-  return FREE_FLOW_EDGE_SECONDS * trafficSlowdown(edge);
+  const distanceKm = edge?.distanceKm ?? GRID_EDGE_DISTANCE_KM;
+  return (distanceKm / FREE_FLOW_SPEED_KMH) * 3600 * trafficSlowdown(edge);
 }
 
 function courierRoute(state, from, to) {
@@ -103,7 +104,11 @@ function courierRoute(state, from, to) {
 }
 
 function routeDistance(route) {
-  return Math.max(0, route.length - 1) * GRID_EDGE_DISTANCE_KM;
+  return route.slice(1).reduce((total, node, index) => {
+    const previous = route[index];
+    return total + Math.hypot(node.x - previous.x, node.y - previous.y) *
+      GRID_EDGE_DISTANCE_KM;
+  }, 0);
 }
 
 function trafficWeightedDistance(graph, from, to) {
@@ -364,13 +369,14 @@ function moveCourier(state, courier, deltaSeconds) {
     const dx = next.x - courier.x;
     const dy = next.y - courier.y;
     const segmentLength = Math.hypot(dx, dy);
-    const edge = getEdge(
-      state.graph,
-      { x: Math.round(courier.x), y: Math.round(courier.y) },
-      next
-    );
+    const edgeStart = {
+      x: next.x - Math.sign(dx),
+      y: next.y - Math.sign(dy)
+    };
+    const edge = getEdge(state.graph, edgeStart, next);
     const secondsPerEdge = edgeTravelTimeSeconds(edge);
-    const speed = 1 / secondsPerEdge;
+    const edgeLength = Math.hypot(next.x - edgeStart.x, next.y - edgeStart.y);
+    const speed = edgeLength / secondsPerEdge;
     const secondsToNext = segmentLength / speed;
 
     if (secondsToNext > remainingSeconds) {
@@ -445,6 +451,7 @@ function updateTraffic(state, deltaSeconds) {
 
 export function createSimulationState(options = {}) {
   const grid = options.grid ?? { columns: 15, rows: 6 };
+  const layout = options.layout ?? 'grid';
   const depots = options.depots ?? [{ x: 1, y: 1 }, { x: 13, y: 1 }, { x: 2, y: 4 }, { x: 12, y: 4 }];
   const courierCount = Math.max(0, Number(options.courierCount ?? 6));
   const seed = options.seed === undefined || options.seed === null || options.seed === ''
@@ -471,7 +478,7 @@ export function createSimulationState(options = {}) {
     trafficRandom: createRandom(normalizedSeed ^ 0x9e3779b97f4a7c15n),
     trafficSegment: -1,
     trafficTargets: new Map(),
-    graph: buildGridGraph(grid),
+    graph: buildGridGraph({ ...grid, layout }),
     requests: [],
     nextRequestId: 0,
     algorithm: options.algorithm ?? 'nearest',
@@ -485,6 +492,7 @@ export function createSimulationState(options = {}) {
     eventIndex: 0,
     depots,
     grid,
+    layout,
     requestColors: options.requestColors ?? DEFAULT_COLORS,
     couriers: Array.from({ length: courierCount }, (_, index) => ({
       id: index,

@@ -25,8 +25,10 @@ function isComparable(results, snapshot) {
     return results.every(result =>
         result.seed === first.seed &&
         result.couriers === first.couriers &&
+        result.cityLayout === first.cityLayout &&
         (snapshot.seed == null || result.seed === snapshot.seed) &&
-        (snapshot.courierCount == null || result.couriers === snapshot.courierCount)
+        (snapshot.courierCount == null || result.couriers === snapshot.courierCount) &&
+        (snapshot.cityLayout == null || result.cityLayout === snapshot.cityLayout)
     );
 }
 
@@ -35,13 +37,15 @@ export function normalizeDashboardSnapshot(value) {
     const seed = numberOr(source.seed);
     const courierCount = numberOr(source.courierCount);
     const durationSeconds = numberOr(source.durationSeconds);
+    const cityLayout = String(source.cityLayout ?? 'grid');
     const sourceResults = Array.isArray(source.results) ? source.results : [];
     const results = sourceResults.map(result => {
         const normalized = {
             ...result,
             algorithm: String(result?.algorithm ?? 'unknown'),
             seed: numberOr(result?.seed, seed),
-            couriers: numberOr(result?.couriers, courierCount)
+            couriers: numberOr(result?.couriers, courierCount),
+            cityLayout: String(result?.cityLayout ?? cityLayout)
         };
         metricKeys.forEach(key => {
             normalized[key] = numberOr(result?.[key]);
@@ -60,12 +64,14 @@ export function normalizeDashboardSnapshot(value) {
         courierCount: source.courierCount == null ? null : courierCount
     });
     const normalizedResults = collective ? results : results.slice(-1);
+    const normalizedCityLayout = normalizedResults[0]?.cityLayout ?? cityLayout;
 
     return {
         ...source,
         mode: collective ? 'collective' : 'individual',
         seed,
         courierCount,
+        cityLayout: normalizedCityLayout,
         durationSeconds,
         results: normalizedResults
     };

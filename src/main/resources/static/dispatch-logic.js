@@ -19,9 +19,50 @@ function calculateCongestion(from, to, columns, rows) {
   return 0.25 + (1.53 * Math.pow(centrality, 1.2)) + centralArterial;
 }
 
-export function buildGridGraph({ columns = 12, rows = 8 } = {}) {
+function isRadialSpoke(from, to, columns, rows) {
+  const centerX = (columns - 1) / 2;
+  const centerY = (rows - 1) / 2;
+  const halfWidth = Math.max(1, (columns - 1) / 2);
+  const halfHeight = Math.max(1, (rows - 1) / 2);
+  const midpointX = (from.x + to.x) / 2;
+  const midpointY = (from.y + to.y) / 2;
+  const normalizedX = (midpointX - centerX) / halfWidth;
+  const normalizedY = (midpointY - centerY) / halfHeight;
+  return Math.abs(Math.abs(normalizedX) - Math.abs(normalizedY)) <= 0.12;
+}
+
+function isRingRoad(from, to, columns, rows) {
+  const left = Math.round((columns - 1) * 0.28);
+  const right = columns - 1 - left;
+  const top = Math.max(1, Math.round((rows - 1) * 0.25));
+  const bottom = rows - 1 - top;
+  if (top >= bottom || left >= right) return false;
+
+  const horizontal = from.y === to.y &&
+    (from.y === top || from.y === bottom) &&
+    Math.min(from.x, to.x) >= left &&
+    Math.max(from.x, to.x) <= right;
+  const vertical = from.x === to.x &&
+    (from.x === left || from.x === right) &&
+    Math.min(from.y, to.y) >= top &&
+    Math.max(from.y, to.y) <= bottom;
+  return horizontal || vertical;
+}
+
+export function buildGridGraph({ columns = 12, rows = 8, layout = 'grid' } = {}) {
+  const supportedLayouts = ['grid', 'radial', 'river'];
+  if (!supportedLayouts.includes(layout)) {
+    throw new Error(`Unsupported city layout: ${layout}`);
+  }
+
   const nodes = [];
   const adjacency = new Map();
+  const riverRow = Math.floor(rows / 2) - 1;
+  const bridgeColumns = new Set([
+    Math.round((columns - 1) * 0.2),
+    Math.floor((columns - 1) / 2),
+    Math.round((columns - 1) * 0.8)
+  ]);
 
   for (let y = 0; y < rows; y += 1) {
     for (let x = 0; x < columns; x += 1) {
@@ -44,24 +85,59 @@ export function buildGridGraph({ columns = 12, rows = 8 } = {}) {
         { x, y: y - 1 }
       ];
 
-      candidateNeighbors.forEach((neighbor) => {
+      const addEdge = (neighbor, roadType = {}) => {
         if (neighbor.x < 0 || neighbor.y < 0 || neighbor.x >= columns || neighbor.y >= rows) return;
+        const crossesRiver = (
+          (current.y === riverRow && neighbor.y === riverRow + 1) ||
+          (neighbor.y === riverRow && current.y === riverRow + 1)
+        );
+        const bridge = layout === 'river' && crossesRiver;
+        if (bridge && !bridgeColumns.has(current.x)) return;
         const congestion = calculateCongestion(current, neighbor, columns, rows);
+        const distanceKm = Math.hypot(neighbor.x - current.x, neighbor.y - current.y) *
+          GRID_EDGE_DISTANCE_KM;
         neighbors.push({
           x: neighbor.x,
           y: neighbor.y,
           congestion,
           traffic: 0,
           baseSpeed: 1,
-          weight: 1 + congestion * 1.8
+          distanceKm,
+          bridge,
+          ...roadType,
+          weight: distanceKm * (1 + congestion * 1.8)
+        });
+      };
+
+      candidateNeighbors.forEach(neighbor => {
+        const crossesRiver = (
+          (current.y === riverRow && neighbor.y === riverRow + 1) ||
+          (neighbor.y === riverRow && current.y === riverRow + 1)
+        );
+        if (layout === 'river' && crossesRiver && !bridgeColumns.has(current.x)) return;
+        addEdge(neighbor, {
+          ring: layout === 'radial' && isRingRoad(current, neighbor, columns, rows)
         });
       });
 
-      adjacency.set(key, neighbors.filter((neighbor) => !(neighbor.x === current.x && neighbor.y === current.y)));
+      if (layout === 'radial') {
+        [
+          { x: x + 1, y: y + 1 },
+          { x: x + 1, y: y - 1 },
+          { x: x - 1, y: y + 1 },
+          { x: x - 1, y: y - 1 }
+        ].forEach(neighbor => {
+          if (isRadialSpoke(current, neighbor, columns, rows)) {
+            addEdge(neighbor, { spoke: true });
+          }
+        });
+      }
+
+      adjacency.set(key, neighbors);
     }
   }
 
-  return { columns, rows, nodes, adjacency };
+  return { columns, rows, layout, nodes, adjacency };
 }
 
 export function toNodeKey(node) {
@@ -87,7 +163,7 @@ export function recomputeEdgeWeights(graph) {
     const neighbors = graph.adjacency.get(key) ?? [];
     neighbors.forEach((edge) => {
       const traffic = getEffectiveTraffic(edge);
-      edge.weight = 1 + traffic * 1.8;
+      edge.weight = edge.distanceKm * (1 + traffic * 1.8);
     });
   });
 }
@@ -186,14 +262,12 @@ export function shortestPath(graph, start, end, edgeCost = edge => edge.weight ?
 }
 
 export function nodeDistance(graph, start, end) {
-  const route = shortestPath(graph, start, end, () => 1);
-  let total = 0;
-
-  for (let index = 0; index < route.length - 1; index += 1) {
-    total += GRID_EDGE_DISTANCE_KM;
-  }
-
-  return total;
+  const route = shortestPath(graph, start, end, edge => edge.distanceKm ?? GRID_EDGE_DISTANCE_KM);
+  return route.slice(1).reduce((total, node, index) => {
+    const previous = route[index];
+    return total + Math.hypot(node.x - previous.x, node.y - previous.y) *
+      GRID_EDGE_DISTANCE_KM;
+  }, 0);
 }
 
 export function orderRequests(requests, policy) {

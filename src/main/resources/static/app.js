@@ -1,6 +1,6 @@
-import { nearestNode, getEffectiveTraffic, getEdge } from './dispatch-logic.js?v=20261230-7';
+import { nearestNode, getEffectiveTraffic, getEdge } from './dispatch-logic.js?v=20261230-8';
 import { calculateMetrics, summarizeRun } from './metrics.js?v=20261230-1';
-import { t } from './i18n.js?v=20261231-5';
+import { t } from './i18n.js?v=20261231-6';
 import {
     addSimulationRequest,
     advanceSimulation,
@@ -8,11 +8,12 @@ import {
     DEFAULT_DEMAND_DELAY_SECONDS,
     SIMULATION_STEP_MILLISECONDS,
     generateScenarioEvents,
-} from './simulation-engine.js?v=20261230-10';
+} from './simulation-engine.js?v=20261230-11';
 
 const canvas = document.querySelector('#board');
 const context = canvas.getContext('2d');
 const algorithmInput = document.querySelector('#algorithm');
+const cityLayoutInput = document.querySelector('#cityLayout');
 const demandInput = document.querySelector('#demand');
 const courierInput = document.querySelector('#courierCount');
 const playButton = document.querySelector('#playButton');
@@ -25,6 +26,7 @@ const statusLine = document.querySelector('#statusLine');
 const resultsDialog = document.querySelector('#resultsDialog');
 const singleRunControls = [
     algorithmInput,
+    cityLayoutInput,
     demandInput,
     courierInput,
     document.querySelector('#seed'),
@@ -81,6 +83,7 @@ function createState() {
         courierCount,
         courierNames,
         seed,
+        layout: cityLayoutInput.value,
         algorithm: algorithmInput.value,
         demandDelay: demandDelay()
     });
@@ -124,6 +127,18 @@ function drawStreetNetwork(width, height) {
     context.fillStyle = themeColor('--map-surface');
     context.fillRect(0, 0, width, height);
 
+    if (state.graph.layout === 'river') {
+        const riverY = Math.floor(grid.rows / 2) * height / grid.rows;
+        context.beginPath();
+        context.moveTo(0, riverY);
+        context.lineTo(width, riverY);
+        context.strokeStyle = '#39788c';
+        context.lineWidth = 16;
+        context.globalAlpha = 0.6;
+        context.stroke();
+        context.globalAlpha = 1;
+    }
+
     const seen = new Set();
     state.graph.nodes.forEach(node => {
         const key = `${node.x},${node.y}`;
@@ -135,12 +150,13 @@ function drawStreetNetwork(width, height) {
             const start = point(node, width, height);
             const end = point(neighbor, width, height);
             const congestion = getEffectiveTraffic(neighbor);
+            const specialRoadWidth = neighbor.bridge ? 2.6 : neighbor.ring ? 1.2 : neighbor.spoke ? 0.6 : 0;
 
             context.beginPath();
             context.moveTo(start.x, start.y);
             context.lineTo(end.x, end.y);
-            context.strokeStyle = edgeTrafficColor(congestion);
-            context.lineWidth = 1.2 + Math.min(congestion, 2.5) * 1.2;
+            context.strokeStyle = neighbor.bridge ? '#eed08a' : edgeTrafficColor(congestion);
+            context.lineWidth = 1.2 + Math.min(congestion, 2.5) * 1.2 + specialRoadWidth;
             context.globalAlpha = 0.8;
             context.stroke();
         });
@@ -290,7 +306,11 @@ function showResultsDialog() {
 
 function summarizeForDisplay(simulationState, algorithm) {
     const result = summarizeRun(simulationState, algorithm);
-    return { ...result, fleetThroughput: calculateMetrics(simulationState).fleetThroughput };
+    return {
+        ...result,
+        cityLayout: simulationState.layout,
+        fleetThroughput: calculateMetrics(simulationState).fleetThroughput
+    };
 }
 
 function saveDashboardSnapshot(results, mode = 'individual') {
@@ -300,6 +320,7 @@ function saveDashboardSnapshot(results, mode = 'individual') {
         seed: readSeed(),
         courierCount: Number(courierInput.value),
         demand: Number(demandInput.value),
+        cityLayout: cityLayoutInput.value,
         durationSeconds: SIMULATION_DURATION_SECONDS,
         results
     }));
@@ -337,7 +358,7 @@ async function saveExperimentResults(results) {
         seed,
         durationSeconds: SIMULATION_DURATION_SECONDS,
         courierCount: Number(courierInput.value),
-        results: results.map(({ fleetThroughput, missedSla, slaEligibleOrders, ...result }) => result)
+        results: results.map(({ fleetThroughput, missedSla, slaEligibleOrders, cityLayout, ...result }) => result)
     };
 
     const response = await fetch('/api/experiments', {
@@ -465,6 +486,7 @@ function runSingleSimulation() {
     singleRunAccumulator = 0;
     const seed = readSeed();
     const courierCount = Number(courierInput.value);
+    const layout = cityLayoutInput.value;
     const durationSeconds = SIMULATION_DURATION_SECONDS;
     const scenarioEvents = generateScenarioEvents({
         grid,
@@ -479,6 +501,7 @@ function runSingleSimulation() {
         courierNames,
         seed,
         courierCount,
+        layout,
         algorithm: singleRunAlgorithm,
         scenarioEvents,
         demandDelay: demandDelay()
@@ -510,6 +533,7 @@ async function runComparison() {
     const benchmarkResults = [];
     const seed = readSeed();
     const courierCount = Number(courierInput.value);
+    const layout = cityLayoutInput.value;
     const durationSeconds = SIMULATION_DURATION_SECONDS;
     const stepMilliseconds = SIMULATION_STEP_MILLISECONDS;
     const replayStepsPerTick = 4;
@@ -531,6 +555,7 @@ async function runComparison() {
     const compareButton = document.querySelector('#compareButton');
     const comparisonControls = [
         algorithmInput,
+        cityLayoutInput,
         demandInput,
         courierInput,
         document.querySelector('#seed')
@@ -552,6 +577,7 @@ async function runComparison() {
                 courierNames,
                 seed,
                 courierCount,
+                layout,
                 algorithm,
                 scenarioEvents,
                 demandDelay: demandDelay()
@@ -640,9 +666,9 @@ function downloadExperimentResults(format) {
     const content = format === 'json'
         ? JSON.stringify(experimentResults, null, 2)
         : [
-            'algorithm,seed,couriers,delivered,waiting,pending,assigned,averageDistanceKm,plannedAverageDistanceKm,averagePickupTimeSeconds,p95DeliveryTimeSeconds,serviceLevel,missedSla,slaEligibleOrders,utilization,fleetThroughput,rating',
+            'algorithm,cityLayout,seed,couriers,delivered,waiting,pending,assigned,averageDistanceKm,plannedAverageDistanceKm,averagePickupTimeSeconds,p95DeliveryTimeSeconds,serviceLevel,missedSla,slaEligibleOrders,utilization,fleetThroughput,rating',
             ...experimentResults.map(result => [
-                result.algorithm, result.seed, result.couriers, result.delivered, result.waiting,
+                result.algorithm, result.cityLayout, result.seed, result.couriers, result.delivered, result.waiting,
                 result.pending, result.assigned, result.averageDistance.toFixed(2),
                 result.plannedAverageDistance.toFixed(2), result.averagePickupTime.toFixed(2),
                 result.p95DeliveryTime.toFixed(2), result.serviceLevel.toFixed(2),
@@ -765,6 +791,7 @@ algorithmInput.addEventListener('change', () => {
     state.algorithm = algorithmInput.value;
     draw();
 });
+cityLayoutInput.addEventListener('change', reset);
 demandInput.addEventListener('input', updateDemandValue);
 document.querySelector('#seed').addEventListener('change', reset);
 courierInput.addEventListener('input', () => {

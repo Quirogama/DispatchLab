@@ -42,13 +42,17 @@ test('only explicitly grouped same-scenario results enable collective view', () 
 test('per-result scenario metadata can establish a collective comparison', () => {
   const snapshot = normalizeDashboardSnapshot({
     mode: 'collective',
-    results: [result('nearest'), result('traffic')]
+    results: [
+      result('nearest', { cityLayout: 'radial' }),
+      result('traffic', { cityLayout: 'radial' })
+    ]
   });
 
   assert.deepEqual(availableDashboardViews(snapshot), {
     individual: true,
     collective: true
   });
+  assert.equal(snapshot.cityLayout, 'radial');
 });
 
 test('legacy snapshots are treated as individual, not assumed to be comparable', () => {
@@ -84,6 +88,25 @@ test('collective snapshots with different seeds are downgraded to the latest ind
     individual: true,
     collective: false
   });
+  assert.equal(snapshot.results.length, 1);
+  assert.equal(snapshot.results[0].algorithm, 'traffic');
+});
+
+test('collective snapshots with different city layouts are downgraded to the latest result', () => {
+  const snapshot = normalizeDashboardSnapshot({
+    mode: 'collective',
+    seed: 90210,
+    courierCount: 6,
+    durationSeconds: 7200,
+    cityLayout: 'grid',
+    results: [
+      result('nearest'),
+      result('traffic', { cityLayout: 'river' })
+    ]
+  });
+
+  assert.equal(snapshot.mode, 'individual');
+  assert.equal(snapshot.cityLayout, 'river');
   assert.equal(snapshot.results.length, 1);
   assert.equal(snapshot.results[0].algorithm, 'traffic');
 });

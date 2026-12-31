@@ -49,6 +49,42 @@ test('free-flow travel time maps a half-kilometer edge to a city speed', () => {
   assert.ok(edgeTravelTimeSeconds(edge) < 72 * 2.5);
 });
 
+test('radial diagonal segments preserve distance and travel speed', () => {
+  const from = { x: 6, y: 2 };
+  const to = { x: 7, y: 3 };
+  const state = createSimulationState({
+    seed: 42,
+    layout: 'radial',
+    courierCount: 1,
+    grid: { columns: 15, rows: 6 },
+    depots: [from],
+    algorithm: 'first_available',
+    scenarioEvents: [{
+      at: 0.05,
+      pickup: from,
+      destination: to,
+      priority: 1,
+      pickupWaitSeconds: 0,
+      dropoffServiceSeconds: 0
+    }]
+  });
+  const edge = getEdge(state.graph, from, to);
+  const expectedDistance = Math.SQRT2 * 0.5;
+  const expectedFreeFlowTime = (expectedDistance / 25) * 3600;
+  edge.congestion = 0.2;
+  edge.traffic = 0;
+
+  assert.ok(Math.abs(edgeTravelTimeSeconds(edge) - expectedFreeFlowTime) < 1e-10);
+  assert.ok(Math.abs(travelTime(state.graph, from, to) - expectedFreeFlowTime) < 1e-10);
+
+  for (let step = 0; step < 10 && state.delivered === 0; step += 1) {
+    advanceSimulation(state, 200000);
+  }
+
+  assert.equal(state.delivered, 1);
+  assert.ok(Math.abs(state.totalCompletedDistance - expectedDistance) < 1e-10);
+});
+
 test('traffic-aware ETA selects a low-traffic detour over a congested direct route', () => {
   const state = createSimulationState({
     ...scenario,

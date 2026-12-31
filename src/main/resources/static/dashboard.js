@@ -1,9 +1,9 @@
-import { t } from './i18n.js?v=20261231-5';
+import { t } from './i18n.js?v=20261231-6';
 import {
     availableDashboardViews,
     findDashboardResult,
     normalizeDashboardSnapshot
-} from './dashboard-model.js?v=20261231-3';
+} from './dashboard-model.js?v=20261231-4';
 
 const STORAGE_KEY = 'dispatchlab.latest-experiment';
 const labels = {
@@ -136,9 +136,14 @@ function render(snapshot) {
 
     const contextItems = [
         [t('Seed'), snapshot.seed],
+        [t('City layout'), t({
+            grid: 'Grid',
+            radial: 'Radial + rings',
+            river: 'River crossings'
+        }[snapshot.cityLayout] ?? 'Grid')],
         [t('Fleet'), `${snapshot.courierCount} ${t('riders')}`],
         [t('Duration'), `${Math.round(snapshot.durationSeconds / 60)} ${t('minutes')}`],
-        [t('Demand'), `${t(['', 'Low', 'Medium', 'High'][snapshot.demand] || 'Custom')} · ${[0, 12, 24, 36][snapshot.demand] || '?'} ${t('orders/hour')}`]
+        [t('Demand'), `${t(['', 'Low', 'Medium', 'High'][snapshot.demand] || 'Custom')} · ${[0, 10, 20, 30][snapshot.demand] || '?'} ${t('orders/hour')}`]
     ];
     document.querySelector('#dashboardContext').innerHTML = contextItems.map(([name, value]) => `
         <span><strong>${escapeHtml(name)}</strong> ${escapeHtml(value)}</span>

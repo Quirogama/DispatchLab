@@ -30,6 +30,14 @@ field forecasts. Distance-based policies use shortest-distance routes;
 Traffic-aware dispatch matches by estimated end-to-end travel time, request
 age, and priority.
 
+The simulator offers three synthetic street layouts on the same 15-by-6,
+500-meter intersection grid: **Grid** is the baseline; **Radial + rings** adds
+diagonal spokes and marked ring roads; and **River crossings** blocks crossings
+of a central river except at three bridges. Since these layouts have different
+road connectivity and total road length, compare dispatch strategies within
+the same layout rather than treating results across layouts as equivalent.
+They are illustrative archetypes, not mapped or calibrated real cities.
+
 Individual runs play back two simulated hours in about 60 seconds. This display
 speed does not change simulated travel speeds, service times, or SLA metrics.
 Couriers are assumed to remain on duty for the full two-hour scenario; breaks,
