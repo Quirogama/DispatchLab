@@ -1,4 +1,4 @@
-import { t } from './i18n.js?v=20261231-6';
+import { t } from './i18n.js?v=20261231-7';
 import {
     availableDashboardViews,
     findDashboardResult,
@@ -139,11 +139,12 @@ function render(snapshot) {
         [t('City layout'), t({
             grid: 'Grid',
             radial: 'Radial + rings',
-            river: 'River crossings'
+            river: 'River crossings',
+            manhattan_midtown_bicycle: 'Manhattan · Midtown (bike network)'
         }[snapshot.cityLayout] ?? 'Grid')],
         [t('Fleet'), `${snapshot.courierCount} ${t('riders')}`],
         [t('Duration'), `${Math.round(snapshot.durationSeconds / 60)} ${t('minutes')}`],
-        [t('Demand'), `${t(['', 'Low', 'Medium', 'High'][snapshot.demand] || 'Custom')} · ${[0, 10, 20, 30][snapshot.demand] || '?'} ${t('orders/hour')}`]
+        [t('Demand'), `${t(['', 'Low', 'Medium', 'High'][snapshot.demand] || 'Custom')} · ${[0, 10, 15, 30][snapshot.demand] || '?'} ${t('orders/hour')}`]
     ];
     document.querySelector('#dashboardContext').innerHTML = contextItems.map(([name, value]) => `
         <span><strong>${escapeHtml(name)}</strong> ${escapeHtml(value)}</span>

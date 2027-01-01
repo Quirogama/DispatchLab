@@ -63,7 +63,8 @@ const translations = {
         'courier': 'courier',
         'request': 'request',
         'destination': 'destination',
-        'Click an intersection to place a delivery request': 'Click an intersection to place a delivery request',
+        'Click a street location to place an order': 'Click a street location to place an order',
+        'SIMULATED TRAFFIC': 'SIMULATED TRAFFIC',
         'How to use the simulator': 'How to use the simulator',
         'Run your first study': 'Run your first study',
         'Choose a rule': 'Choose a rule',
@@ -85,6 +86,11 @@ const translations = {
         'Grid': 'Grid',
         'Radial + rings': 'Radial + rings',
         'River crossings': 'River crossings',
+        'Manhattan · Midtown (bike network)': 'Manhattan · Midtown (bike network)',
+        'Synthetic city layouts use generic street and traffic assumptions.': 'Synthetic city layouts use generic street and traffic assumptions.',
+        'Manhattan’s OSM bike network, Citi Bike e-bike speed proxies and an NYC DOT vehicle-speed snapshot inform the map; order demand and minute-to-minute traffic variation are simulated.': 'Manhattan’s OSM bike network, Citi Bike e-bike speed proxies and an NYC DOT vehicle-speed snapshot inform the map; order demand and minute-to-minute traffic variation are simulated.',
+        'Loading Manhattan bicycle data.': 'Loading Manhattan bicycle data.',
+        'Could not load Manhattan bicycle data.': 'Could not load Manhattan bicycle data.',
         'Demand intensity': 'Demand intensity',
         'Courier fleet': 'Courier fleet',
         'Telemetry': 'Telemetry',
@@ -282,7 +288,6 @@ const translations = {
         ,'Detailed results': 'Detailed results'
         ,'Ready.': 'Ready.'
         ,'same seed': 'same seed'
-        ,'LIVE TRAFFIC': 'LIVE TRAFFIC'
         ,'SIMULATION COMPLETE': 'SIMULATION COMPLETE'
         ,'See detailed results?': 'See detailed results?'
         ,'Review this run or compare strategies in the dashboard.': 'Review this run or compare strategies in the dashboard.'
@@ -351,7 +356,8 @@ const translations = {
         'courier': 'repartidor',
         'request': 'pedido',
         'destination': 'destino',
-        'Click an intersection to place a delivery request': 'Haz clic en una intersección para crear un pedido',
+        'Click a street location to place an order': 'Haz clic en una calle para crear un pedido',
+        'SIMULATED TRAFFIC': 'TRÁFICO SIMULADO',
         'How to use the simulator': 'Cómo usar el simulador',
         'Run your first study': 'Ejecuta tu primer estudio',
         'Choose a rule': 'Elige una regla',
@@ -372,6 +378,11 @@ const translations = {
         'Grid': 'Cuadrícula',
         'Radial + rings': 'Radial y anillos',
         'River crossings': 'Cruces sobre el río',
+        'Manhattan · Midtown (bike network)': 'Manhattan · Midtown (red ciclista)',
+        'Synthetic city layouts use generic street and traffic assumptions.': 'Las ciudades sintéticas usan supuestos genéricos de calles y tráfico.',
+        'Manhattan’s OSM bike network, Citi Bike e-bike speed proxies and an NYC DOT vehicle-speed snapshot inform the map; order demand and minute-to-minute traffic variation are simulated.': 'El mapa usa la red ciclista OSM de Manhattan, velocidades proxy de bicicletas eléctricas de Citi Bike y velocidades vehiculares de NYC DOT como proxy espacial de congestión; los pedidos y la variación minuto a minuto del tráfico son simulados.',
+        'Loading Manhattan bicycle data.': 'Cargando datos ciclistas de Manhattan.',
+        'Could not load Manhattan bicycle data.': 'No se pudieron cargar los datos ciclistas de Manhattan.',
         'Demand intensity': 'Intensidad de demanda',
         'Courier fleet': 'Flota de repartidores',
         'Telemetry': 'Telemetría',
@@ -574,7 +585,6 @@ const translations = {
         ,'Detailed results': 'Resultados detallados'
         ,'Ready.': 'Listo.'
         ,'same seed': 'misma semilla'
-        ,'LIVE TRAFFIC': 'TRÁFICO EN VIVO'
         ,'SIMULATION COMPLETE': 'SIMULACIÓN COMPLETA'
         ,'See detailed results?': '¿Quieres ver los resultados detallados?'
         ,'Review this run or compare strategies in the dashboard.': 'Revisa esta ejecución o compara las estrategias en el dashboard.'

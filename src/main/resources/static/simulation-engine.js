@@ -3,16 +3,16 @@ import {
   GRID_EDGE_DISTANCE_KM,
   getEdge,
   getEffectiveTraffic,
-  recomputeEdgeWeights,
   shortestPath,
-  orderRequests
-} from './dispatch-logic.js?v=20261230-8';
+  orderRequests,
+  toNodeKey
+} from './dispatch-logic.js?v=20270101-1';
 
-export const DEFAULT_DEMAND_DELAY_SECONDS = 180;
+export const DEFAULT_DEMAND_DELAY_SECONDS = 240;
 export const FREE_FLOW_SPEED_KMH = 25;
 export const DEFAULT_SERVICE_TARGET_SECONDS = 1800;
 export const SIMULATION_STEP_MILLISECONDS = 2000;
-export const SIMULATION_ENGINE_VERSION = '20261230-11';
+export const SIMULATION_ENGINE_VERSION = '20270101-5';
 export const PICKUP_WAIT_MIN_SECONDS = 120;
 export const PICKUP_WAIT_MAX_SECONDS = 300;
 export const DROPOFF_SERVICE_MIN_SECONDS = 45;
@@ -20,7 +20,7 @@ export const DROPOFF_SERVICE_MAX_SECONDS = 120;
 const TRAFFIC_CHANGE_INTERVAL_SECONDS = 60;
 const TRAFFIC_RESPONSE_SECONDS = 18;
 const TRAFFIC_DELAY_PER_INDEX = 0.45;
-const FREE_FLOW_EDGE_SECONDS = (GRID_EDGE_DISTANCE_KM / FREE_FLOW_SPEED_KMH) * 3600;
+const DEFAULT_SIMULATION_START_HOUR = 16;
 const DEFAULT_NAMES = ['Maya', 'Leo', 'Nora', 'Sam', 'Iris', 'Alex', 'Zoe', 'Noah', 'Lina', 'Kai'];
 const DEFAULT_COLORS = ['#e5684c', '#f09b52', '#c94f59'];
 
@@ -69,9 +69,106 @@ function randomCentralStation(random, grid) {
   };
 }
 
+function randomGraphNode(random, graph, exclude, preferRequestLocation = false) {
+  const excludedKey = exclude ? toNodeKey(exclude) : null;
+  const locations = preferRequestLocation ? graph.requestLocations ?? [] : [];
+  const candidates = locations.length > 0
+    ? locations.filter(location => toNodeKey(location.node) !== excludedKey)
+    : (graph.simulationNodes ?? graph.nodes)
+      .filter(node => toNodeKey(node) !== excludedKey);
+  if (candidates.length === 0) {
+    throw new Error('Cannot sample a distinct location from the road network.');
+  }
+
+  if (locations.length > 0 && candidates[0].node) {
+    const totalWeight = candidates.reduce((total, location) => total + location.weight, 0);
+    let threshold = random() * totalWeight;
+    const selected = candidates.find(location => {
+      threshold -= location.weight;
+      return threshold < 0;
+    }) ?? candidates[candidates.length - 1];
+    return { ...selected.node };
+  }
+
+  return { ...candidates[Math.floor(random() * candidates.length)] };
+}
+
+function createTrafficAttractors(graph) {
+  if (graph.kind !== 'osm-bike') return null;
+
+  const statistics = new Map(graph.nodes.map(node => [
+    toNodeKey(node),
+    { degree: 0, congestion: 0 }
+  ]));
+  const seenSegments = new Set();
+  graph.nodes.forEach(node => {
+    (graph.adjacency.get(toNodeKey(node)) ?? []).forEach(edge => {
+      const segmentKey = edge.segmentKey ??
+        [toNodeKey(node), toNodeKey(edge)].sort().join('|');
+      if (seenSegments.has(segmentKey)) return;
+      seenSegments.add(segmentKey);
+
+      const from = statistics.get(toNodeKey(node));
+      const to = statistics.get(toNodeKey(edge));
+      if (!from || !to) {
+        throw new Error(`Traffic segment ${segmentKey} references an unknown road node.`);
+      }
+      const congestion = Number(edge.congestion ?? 0.2);
+      from.degree += 1;
+      from.congestion += congestion;
+      to.degree += 1;
+      to.congestion += congestion;
+    });
+  });
+
+  const nodes = graph.simulationNodes ?? graph.nodes;
+  const bounds = nodes.reduce((result, node) => ({
+    minX: Math.min(result.minX, node.x),
+    maxX: Math.max(result.maxX, node.x),
+    minY: Math.min(result.minY, node.y),
+    maxY: Math.max(result.maxY, node.y)
+  }), { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity });
+  const centerX = (bounds.minX + bounds.maxX) / 2;
+  const centerY = (bounds.minY + bounds.maxY) / 2;
+  const halfWidth = Math.max((bounds.maxX - bounds.minX) / 2, 1e-6);
+  const halfHeight = Math.max((bounds.maxY - bounds.minY) / 2, 1e-6);
+  const entries = nodes.map(node => {
+    const { degree, congestion } = statistics.get(toNodeKey(node));
+    const averageCongestion = degree > 0 ? congestion / degree : 0.2;
+    const connectivity = Math.max(0, degree - 2);
+    const centrality = Math.max(0, 1 - Math.max(
+      Math.abs((node.x - centerX) / halfWidth),
+      Math.abs((node.y - centerY) / halfHeight)
+    ));
+    return {
+      node,
+      weight: (0.25 + averageCongestion) *
+        (1 + connectivity * 0.45) * (1 + centrality * 0.6)
+    };
+  });
+  return {
+    entries,
+    totalWeight: entries.reduce((total, entry) => total + entry.weight, 0)
+  };
+}
+
+function randomTrafficHotspot(random, state) {
+  const attractors = state.trafficAttractors;
+  if (!attractors || attractors.totalWeight <= 0) {
+    return randomGraphNode(random, state.graph);
+  }
+
+  let threshold = random() * attractors.totalWeight;
+  for (const entry of attractors.entries) {
+    threshold -= entry.weight;
+    if (threshold < 0) return entry.node;
+  }
+  return attractors.entries.at(-1).node;
+}
+
 function roadDistance(graph, from, to) {
   const route = roadRoute(graph, from, to);
-  return routeDistance(route);
+  return routeDistance(graph, route);
 }
 
 function roadRoute(graph, from, to) {
@@ -93,7 +190,8 @@ function trafficSlowdown(edge) {
 
 export function edgeTravelTimeSeconds(edge) {
   const distanceKm = edge?.distanceKm ?? GRID_EDGE_DISTANCE_KM;
-  return (distanceKm / FREE_FLOW_SPEED_KMH) * 3600 * trafficSlowdown(edge);
+  const speed = edge?.referenceSpeedKmh ?? FREE_FLOW_SPEED_KMH;
+  return (distanceKm / speed) * 3600 * trafficSlowdown(edge);
 }
 
 function courierRoute(state, from, to) {
@@ -103,11 +201,12 @@ function courierRoute(state, from, to) {
   return roadRoute(state.graph, from, to);
 }
 
-function routeDistance(route) {
+function routeDistance(graph, route) {
   return route.slice(1).reduce((total, node, index) => {
     const previous = route[index];
-    return total + Math.hypot(node.x - previous.x, node.y - previous.y) *
-      GRID_EDGE_DISTANCE_KM;
+    const edge = getEdge(graph, previous, node);
+    return total + (edge?.distanceKm ??
+      Math.hypot(node.x - previous.x, node.y - previous.y) * GRID_EDGE_DISTANCE_KM);
   }, 0);
 }
 
@@ -115,7 +214,10 @@ function trafficWeightedDistance(graph, from, to) {
   const route = trafficAwareRoute(graph, from, to);
   return route.slice(1).reduce((total, node, index) => {
     const edge = getEdge(graph, route[index], node);
-    return total + (edgeTravelTimeSeconds(edge) / FREE_FLOW_EDGE_SECONDS) * GRID_EDGE_DISTANCE_KM;
+    const distanceKm = edge?.distanceKm ?? GRID_EDGE_DISTANCE_KM;
+    const referenceSpeed = edge?.referenceSpeedKmh ?? FREE_FLOW_SPEED_KMH;
+    const referenceTime = (distanceKm / referenceSpeed) * 3600;
+    return total + (edgeTravelTimeSeconds(edge) / referenceTime) * distanceKm;
   }, 0);
 }
 
@@ -195,6 +297,11 @@ function updateCourierRating(state, courier, request) {
 }
 
 function chooseCourier(state, request, available) {
+  if (request.rejectedCourierIds?.length >= state.couriers.length) {
+    request.rejectedCourierIds = [];
+  }
+  const eligible = available.filter(courier =>
+    !request.rejectedCourierIds?.includes(courier.id));
   const score = (courier) => {
     if (state.algorithm === 'first_available') return courier.id;
     if (
@@ -205,7 +312,7 @@ function chooseCourier(state, request, available) {
     return streetDistance(state.graph, courier, request.pickup);
   };
 
-  return [...available].sort((a, b) => score(a) - score(b) || a.id - b.id)[0];
+  return [...eligible].sort((a, b) => score(a) - score(b) || a.id - b.id)[0];
 }
 
 function trafficAssignmentUtility(state, courier, request) {
@@ -218,27 +325,96 @@ function trafficAssignmentUtility(state, courier, request) {
   return ageBonus + priorityBonus - completionEta;
 }
 
+function matchTrafficRequests(state, couriers, requests) {
+  const utilities = requests.map(request =>
+    couriers.map(courier => trafficAssignmentUtility(state, courier, request)));
+  if (couriers.length > 10) {
+    const available = couriers.map((courier, index) => ({ courier, index }));
+    const remaining = requests.map((request, index) => ({ request, index }));
+    const assignments = [];
+    while (available.length > 0 && remaining.length > 0) {
+      let best;
+      available.forEach(candidate => remaining.forEach(entry => {
+        const utility = utilities[entry.index][candidate.index];
+        if (!best || utility > best.utility) {
+          best = {
+            courier: candidate.courier,
+            request: entry.request,
+            utility,
+            courierIndex: candidate.index,
+            requestIndex: entry.index
+          };
+        }
+      }));
+      assignments.push({ courier: best.courier, request: best.request });
+      available.splice(available.findIndex(entry => entry.index === best.courierIndex), 1);
+      remaining.splice(remaining.findIndex(entry => entry.index === best.requestIndex), 1);
+    }
+    return assignments;
+  }
+
+  let matches = new Array(1 << couriers.length).fill(null);
+  matches[0] = { score: 0, assignments: [] };
+
+  requests.forEach((request, requestIndex) => {
+    const next = matches.slice();
+    matches.forEach((candidate, mask) => {
+      if (!candidate) return;
+      couriers.forEach((courier, courierIndex) => {
+        const bit = 1 << courierIndex;
+        if (mask & bit) return;
+        const nextMask = mask | bit;
+        const score = candidate.score + utilities[requestIndex][courierIndex];
+        if (!next[nextMask] || score > next[nextMask].score) {
+          next[nextMask] = {
+            score,
+            assignments: [...candidate.assignments, { courier, request }]
+          };
+        }
+      });
+    });
+    matches = next;
+  });
+
+  return matches
+    .filter(Boolean)
+    .sort((left, right) =>
+      right.assignments.length - left.assignments.length || right.score - left.score
+    )[0]?.assignments ?? [];
+}
+
 function assignRequests(state) {
   const available = state.couriers.filter(courier => courier.status === 'idle');
   let queued = orderRequests(
     state.requests.filter(request => request.assigned == null),
     state.algorithm
   );
-  if (state.algorithm === 'self_selection' || state.algorithm === 'traffic') {
+  queued.forEach(request => {
+    if (request.rejectedCourierIds?.length >= state.couriers.length) {
+      request.rejectedCourierIds = [];
+    }
+  });
+  if (state.algorithm === 'traffic') {
+    const matches = matchTrafficRequests(state, available, queued);
+    matches.forEach(({ courier, request }) => {
+      request.selectedCourierId = courier.id;
+    });
+    queued = matches.map(match => match.request);
+  } else if (state.algorithm === 'self_selection') {
     const matches = [];
     const candidates = [...available];
     while (candidates.length > 0 && queued.length > 0) {
       let bestChoice;
       candidates.forEach(courier => queued.forEach(request => {
-        const utility = state.algorithm === 'traffic'
-          ? trafficAssignmentUtility(state, courier, request)
-          : (request.priority * state.selfSelectionBonus) -
-            selfSelectionCost(state, courier, request);
+        if (request.rejectedCourierIds?.includes(courier.id)) return;
+        const utility = (request.priority * state.selfSelectionBonus) -
+          selfSelectionCost(state, courier, request);
         if (!bestChoice || utility > bestChoice.utility ||
           (utility === bestChoice.utility && request.createdAt < bestChoice.request.createdAt)) {
           bestChoice = { courier, request, utility };
         }
       }));
+      if (!bestChoice) break;
       matches.push(bestChoice);
       bestChoice.request.selectedCourierId = bestChoice.courier.id;
       candidates.splice(candidates.indexOf(bestChoice.courier), 1);
@@ -261,18 +437,31 @@ function assignRequests(state) {
       ? courierRoute(state, request.pickup, request.destination)
       : null;
     request.plannedDistanceKm = plannedRoute
-      ? routeDistance(pickupRoute) + routeDistance(deliveryRoute)
+      ? routeDistance(state.graph, pickupRoute) + routeDistance(state.graph, deliveryRoute)
       : roadDistance(state.graph, courier, request.pickup) +
         roadDistance(state.graph, request.pickup, request.destination);
     request.actualDistance = 0;
     state.totalAssignedDistance += request.plannedDistanceKm;
     const delayedAcceptance = state.algorithm === 'independent' || state.algorithm === 'self_selection';
     courier.status = delayedAcceptance ? 'accepting' : 'to-pickup';
-    courier.acceptanceRemaining = delayedAcceptance
-      ? state.algorithm === 'self_selection'
+    if (delayedAcceptance) {
+      const isIncentivized = state.algorithm === 'self_selection';
+      const responseTime = isIncentivized
         ? state.selfSelectionAcceptanceDelaySeconds
-        : state.acceptanceDelaySeconds
-      : 0;
+        : state.acceptanceDelaySeconds;
+      const responseVariation = isIncentivized ? 4 : 8;
+      const acceptanceProbability = isIncentivized
+        ? state.selfSelectionAcceptanceProbability
+        : state.independentAcceptanceProbability;
+      request.offerAccepted = state.random() < acceptanceProbability;
+      courier.acceptanceRemaining = randomInRange(
+        state.random,
+        Math.max(1, responseTime - responseVariation),
+        responseTime + responseVariation
+      );
+    } else {
+      courier.acceptanceRemaining = 0;
+    }
     courier.request = request;
     courier.route = pickupRoute ? pickupRoute.slice(1) : [];
     courier.deliveryRoute = deliveryRoute ? deliveryRoute.slice(1) : null;
@@ -281,7 +470,8 @@ function assignRequests(state) {
 }
 
 function setCourierRoute(state, courier, target) {
-  const start = { x: Math.round(courier.x), y: Math.round(courier.y) };
+  const start = state.graph.nodeByKey?.get(courier.routeFromKey) ??
+    { x: Math.round(courier.x), y: Math.round(courier.y) };
   const route = courierRoute(state, start, target);
   courier.route = route.length > 1 ? route.slice(1) : [];
 }
@@ -335,6 +525,23 @@ function moveCourier(state, courier, deltaSeconds) {
     }
     remainingSeconds -= courier.acceptanceRemaining;
     courier.acceptanceRemaining = 0;
+    if (courier.request.offerAccepted === false) {
+      const request = courier.request;
+      request.assigned = null;
+      request.selectedCourierId = null;
+      request.rejectedCourierIds ??= [];
+      if (!request.rejectedCourierIds.includes(courier.id)) {
+        request.rejectedCourierIds.push(courier.id);
+      }
+      courier.request = null;
+      courier.status = 'idle';
+      courier.route = [];
+      courier.deliveryRoute = null;
+      courier.routeNeedsReplan = false;
+      return;
+    }
+    delete courier.request.offerAccepted;
+    delete courier.request.rejectedCourierIds;
     courier.status = 'to-pickup';
     setCourierRoute(state, courier, courier.request.pickup);
   }
@@ -368,29 +575,34 @@ function moveCourier(state, courier, deltaSeconds) {
     const next = courier.route[0];
     const dx = next.x - courier.x;
     const dy = next.y - courier.y;
-    const segmentLength = Math.hypot(dx, dy);
-    const edgeStart = {
-      x: next.x - Math.sign(dx),
-      y: next.y - Math.sign(dy)
-    };
-    const edge = getEdge(state.graph, edgeStart, next);
+    const edge = getEdge(state.graph, { key: courier.routeFromKey }, next);
+    if (!edge) {
+      throw new Error(`Courier route contains a missing edge to ${toNodeKey(next)}.`);
+    }
+    const edgeStart = state.graph.nodeByKey?.get(courier.routeFromKey);
+    const fullSegmentLength = edgeStart
+      ? Math.hypot(next.x - edgeStart.x, next.y - edgeStart.y)
+      : Math.hypot(dx, dy);
+    const remainingFraction = Math.hypot(dx, dy) / Math.max(1e-12, fullSegmentLength);
+    const remainingDistanceKm = (edge.distanceKm ?? GRID_EDGE_DISTANCE_KM) * remainingFraction;
     const secondsPerEdge = edgeTravelTimeSeconds(edge);
-    const edgeLength = Math.hypot(next.x - edgeStart.x, next.y - edgeStart.y);
-    const speed = edgeLength / secondsPerEdge;
-    const secondsToNext = segmentLength / speed;
+    const speedKmPerSecond = (edge.distanceKm ?? GRID_EDGE_DISTANCE_KM) / secondsPerEdge;
+    const secondsToNext = remainingDistanceKm / speedKmPerSecond;
 
     if (secondsToNext > remainingSeconds) {
-      const distance = speed * remainingSeconds;
-      courier.x += (dx / segmentLength) * distance;
-      courier.y += (dy / segmentLength) * distance;
-      courier.request.actualDistance += distance * GRID_EDGE_DISTANCE_KM;
+      const distanceKm = speedKmPerSecond * remainingSeconds;
+      const fraction = distanceKm / Math.max(1e-12, remainingDistanceKm);
+      courier.x += dx * fraction;
+      courier.y += dy * fraction;
+      courier.request.actualDistance += distanceKm;
       return;
     }
 
     courier.x = next.x;
     courier.y = next.y;
-    courier.request.actualDistance += segmentLength * GRID_EDGE_DISTANCE_KM;
+    courier.request.actualDistance += remainingDistanceKm;
     courier.route.shift();
+    courier.routeFromKey = toNodeKey(next);
     remainingSeconds -= secondsToNext;
     if (courier.route.length === 0) {
       completeCourierPhase(state, courier, state.elapsed - remainingSeconds);
@@ -401,32 +613,79 @@ function moveCourier(state, courier, deltaSeconds) {
   }
 }
 
+function applyBikeSpeedProfile(state) {
+  const profile = state.graph.bikeSpeedProfile;
+  if (!profile) return;
+  const hour = Math.floor((state.simulationStartHour + state.elapsed / 3600) % 24);
+  if (hour === state.speedProfileHour) return;
+  const observation = profile.hourly.find(entry => entry.hour === hour);
+  const referenceSpeed = observation?.medianKmh ?? profile.overall.medianKmh;
+  if (!Number.isFinite(referenceSpeed) || referenceSpeed <= 0) {
+    throw new Error(`The bike speed profile has no valid observation for hour ${hour}.`);
+  }
+
+  state.graph.nodes.forEach(node => {
+    (state.graph.adjacency.get(toNodeKey(node)) ?? []).forEach(edge => {
+      edge.referenceSpeedKmh = referenceSpeed;
+    });
+  });
+  state.speedProfileHour = hour;
+}
+
 function updateTraffic(state, deltaSeconds) {
+  applyBikeSpeedProfile(state);
   const segment = Math.floor(state.elapsed / TRAFFIC_CHANGE_INTERVAL_SECONDS);
   const changed = segment !== state.trafficSegment;
   if (changed) {
     const targets = new Map();
-    const hotspots = [
-      randomCentralStation(state.trafficRandom, state.grid),
-      randomCentralStation(state.trafficRandom, state.grid),
-      randomCentralStation(state.trafficRandom, state.grid),
-      randomStation(state.trafficRandom, state.grid)
-    ];
+    const isRoadNetwork = state.graph.kind === 'osm-bike';
+    const hotspots = isRoadNetwork
+      ? Array.from({ length: 4 }, () => randomTrafficHotspot(state.trafficRandom, state))
+      : [
+          randomCentralStation(state.trafficRandom, state.grid),
+          randomCentralStation(state.trafficRandom, state.grid),
+          randomCentralStation(state.trafficRandom, state.grid),
+          randomStation(state.trafficRandom, state.grid)
+        ];
     state.graph.nodes.forEach(node => {
-      (state.graph.adjacency.get(node.key) ?? []).forEach(edge => {
-        const from = node.key;
-        const to = `${edge.x},${edge.y}`;
-        const key = [from, to].sort().join('|');
+      (state.graph.adjacency.get(toNodeKey(node)) ?? []).forEach(edge => {
+        const from = toNodeKey(node);
+        const to = toNodeKey(edge);
+        const key = edge.segmentKey ?? [from, to].sort().join('|');
         if (targets.has(key)) return;
         const midpoint = { x: (node.x + edge.x) / 2, y: (node.y + edge.y) / 2 };
         const hotspotDistance = Math.min(...hotspots.map(hotspot =>
-          Math.abs(midpoint.x - hotspot.x) + Math.abs(midpoint.y - hotspot.y)
+          isRoadNetwork
+            ? Math.hypot(midpoint.x - hotspot.x, midpoint.y - hotspot.y)
+            : Math.abs(midpoint.x - hotspot.x) + Math.abs(midpoint.y - hotspot.y)
         ));
-        const targetTraffic = hotspotDistance <= 1.5
-          ? 0.68 + state.trafficRandom() * 0.4 + (edge.congestion >= 1 ? 0.25 : 0)
-          : hotspotDistance <= 3
-            ? 0.34 + state.trafficRandom() * 0.25
-            : 0;
+        const hotRadius = isRoadNetwork ? 0.3 : 1.5;
+        const moderateRadius = isRoadNetwork ? 0.65 : 3;
+        let targetTraffic;
+        if (isRoadNetwork) {
+          const exposure = {
+            cycleway: 0.25,
+            path: 0.2,
+            service: 0.4,
+            living_street: 0.7
+          }[edge.highway] ?? 1;
+          const congestionBonus = edge.congestion >= 1.5
+            ? 0.35
+            : edge.congestion >= 1
+              ? 0.15
+              : 0;
+          targetTraffic = hotspotDistance <= hotRadius
+            ? (0.55 + state.trafficRandom() * 0.65 + congestionBonus) * exposure
+            : hotspotDistance <= moderateRadius
+              ? (0.2 + state.trafficRandom() * 0.35) * exposure
+              : 0;
+        } else {
+          targetTraffic = hotspotDistance <= hotRadius
+            ? 0.68 + state.trafficRandom() * 0.4 + (edge.congestion >= 1 ? 0.25 : 0)
+            : hotspotDistance <= moderateRadius
+              ? 0.34 + state.trafficRandom() * 0.25
+              : 0;
+        }
         targets.set(key, targetTraffic);
       });
     });
@@ -436,23 +695,28 @@ function updateTraffic(state, deltaSeconds) {
 
   const response = 1 - Math.exp(-deltaSeconds / TRAFFIC_RESPONSE_SECONDS);
   state.graph.nodes.forEach(node => {
-    const neighbors = state.graph.adjacency.get(node.key) ?? [];
+    const neighbors = state.graph.adjacency.get(toNodeKey(node)) ?? [];
     neighbors.forEach(edge => {
-      const from = node.key;
-      const to = `${edge.x},${edge.y}`;
-      const key = [from, to].sort().join('|');
+      const from = toNodeKey(node);
+      const to = toNodeKey(edge);
+      const key = edge.segmentKey ?? [from, to].sort().join('|');
       const targetTraffic = state.trafficTargets.get(key) ?? 0;
       edge.traffic += (targetTraffic - edge.traffic) * response;
+      edge.weight = edge.distanceKm * (1 + getEffectiveTraffic(edge) * 1.8);
     });
   });
-  recomputeEdgeWeights(state.graph);
   return changed;
 }
 
 export function createSimulationState(options = {}) {
   const grid = options.grid ?? { columns: 15, rows: 6 };
-  const layout = options.layout ?? 'grid';
-  const depots = options.depots ?? [{ x: 1, y: 1 }, { x: 13, y: 1 }, { x: 2, y: 4 }, { x: 12, y: 4 }];
+  const layout = options.layout ?? options.graph?.layout ?? 'grid';
+  const graph = options.graph
+    ? cloneGraph(options.graph)
+    : buildGridGraph({ ...grid, layout });
+  const depots = options.depots ?? (graph.depotNodes?.length
+    ? graph.depotNodes
+    : [{ x: 1, y: 1 }, { x: 13, y: 1 }, { x: 2, y: 4 }, { x: 12, y: 4 }]);
   const courierCount = Math.max(0, Number(options.courierCount ?? 6));
   const seed = options.seed === undefined || options.seed === null || options.seed === ''
     ? 90210
@@ -463,7 +727,7 @@ export function createSimulationState(options = {}) {
       ? BigInt(seed)
       : BigInt(Math.trunc(Number(seed)));
 
-  return {
+  const state = {
     running: false,
     elapsed: 0,
     delivered: 0,
@@ -478,20 +742,25 @@ export function createSimulationState(options = {}) {
     trafficRandom: createRandom(normalizedSeed ^ 0x9e3779b97f4a7c15n),
     trafficSegment: -1,
     trafficTargets: new Map(),
-    graph: buildGridGraph({ ...grid, layout }),
+    trafficAttractors: createTrafficAttractors(graph),
+    graph,
     requests: [],
     nextRequestId: 0,
     algorithm: options.algorithm ?? 'nearest',
     demandDelay: options.demandDelay ?? DEFAULT_DEMAND_DELAY_SECONDS,
     acceptanceDelaySeconds: options.acceptanceDelaySeconds ?? 20,
+    independentAcceptanceProbability: options.independentAcceptanceProbability ?? 0.75,
     selfSelectionBonus: options.selfSelectionBonus ?? 6,
     selfSelectionTrafficWeight: options.selfSelectionTrafficWeight ?? 2,
     selfSelectionAcceptanceDelaySeconds: options.selfSelectionAcceptanceDelaySeconds ?? 10,
+    selfSelectionAcceptanceProbability: options.selfSelectionAcceptanceProbability ?? 0.95,
     serviceTargetSeconds: options.serviceTargetSeconds ?? DEFAULT_SERVICE_TARGET_SECONDS,
     scenarioEvents: options.scenarioEvents ?? null,
     eventIndex: 0,
     depots,
     grid,
+    simulationStartHour: options.simulationStartHour ?? DEFAULT_SIMULATION_START_HOUR,
+    speedProfileHour: -1,
     layout,
     requestColors: options.requestColors ?? DEFAULT_COLORS,
     couriers: Array.from({ length: courierCount }, (_, index) => ({
@@ -499,6 +768,7 @@ export function createSimulationState(options = {}) {
       x: depots[index % depots.length]?.x ?? 0,
       y: depots[index % depots.length]?.y ?? 0,
       home: { ...(depots[index % depots.length] ?? { x: 0, y: 0 }) },
+      routeFromKey: toNodeKey(depots[index % depots.length] ?? { x: 0, y: 0 }),
       status: 'idle',
       acceptanceRemaining: 0,
       serviceRemaining: 0,
@@ -518,10 +788,34 @@ export function createSimulationState(options = {}) {
       }
     }))
   };
+  applyBikeSpeedProfile(state);
+  return state;
+}
+
+function cloneGraph(graph) {
+  const nodes = graph.nodes.map(node => ({ ...node }));
+  const nodeByKey = new Map(nodes.map(node => [toNodeKey(node), node]));
+  const adjacency = new Map([...graph.adjacency].map(([key, edges]) => [
+    key,
+    edges.map(edge => ({ ...edge }))
+  ]));
+  return {
+    ...graph,
+    nodes,
+    nodeByKey,
+    adjacency,
+    simulationNodes: (graph.simulationNodes ?? graph.nodes).map(node =>
+      nodeByKey.get(toNodeKey(node))),
+    depotNodes: (graph.depotNodes ?? []).map(node => nodeByKey.get(toNodeKey(node))),
+    requestLocations: (graph.requestLocations ?? []).map(location => ({
+      ...location,
+      node: nodeByKey.get(toNodeKey(location.node))
+    }))
+  };
 }
 
 export function addSimulationRequest(state, pickup, destination) {
-  const target = destination ?? randomStation(state.random, state.grid, pickup);
+  const target = destination ?? randomGraphNode(state.random, state.graph, pickup);
   const request = createRequest(state.random, state, pickup, target, state.requestColors);
   state.requests.push(request);
   assignRequests(state);
@@ -555,7 +849,7 @@ function spawnScheduledRequests(state, previousElapsed) {
   for (let bucket = previousBucket + 1; bucket <= currentBucket; bucket += 1) {
     if (state.requests.length <= 10) addSimulationRequest(
       state,
-      randomStation(state.random, state.grid)
+      randomGraphNode(state.random, state.graph, null, true)
     );
   }
 }
@@ -585,6 +879,7 @@ export function advanceSimulation(state, deltaMilliseconds) {
 export function generateScenarioEvents(options = {}) {
   const random = createRandom(options.seed ?? 90210);
   const grid = options.grid ?? { columns: 15, rows: 6 };
+  const graph = options.graph ?? buildGridGraph({ ...grid, layout: options.layout ?? 'grid' });
   const durationSeconds = options.durationSeconds ?? 180;
   const demandDelay = options.demandDelay ?? DEFAULT_DEMAND_DELAY_SECONDS;
   const events = [];
@@ -592,12 +887,16 @@ export function generateScenarioEvents(options = {}) {
   const intervalCount = Math.floor(durationSeconds / demandDelay);
   for (let index = 0; index < intervalCount; index += 1) {
     const at = (index + random()) * demandDelay;
-    const pickup = randomStation(random, grid);
+    const pickup = graph.kind === 'osm-bike'
+      ? randomGraphNode(random, graph, null, true)
+      : randomStation(random, grid);
     const serviceTimes = randomServiceTimes(random);
     events.push({
       at: Number(at.toFixed(6)),
       pickup,
-      destination: randomStation(random, grid, pickup),
+      destination: graph.kind === 'osm-bike'
+        ? randomGraphNode(random, graph, pickup)
+        : randomStation(random, grid, pickup),
       priority: 1 + Math.floor(random() * 3),
       ...serviceTimes
     });

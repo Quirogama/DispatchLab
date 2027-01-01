@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildGridGraph, getEdge, shortestPath, nodeDistance, orderRequests } from '../src/main/resources/static/dispatch-logic.js';
+import {
+  buildGridGraph,
+  buildRoadNetworkGraph,
+  getEdge,
+  shortestPath,
+  nodeDistance,
+  nearestNode,
+  orderRequests
+} from '../src/main/resources/static/dispatch-logic.js';
 
 test('buildGridGraph creates street intersections and adjacency', () => {
   const graph = buildGridGraph({ columns: 3, rows: 2 });
@@ -46,6 +54,43 @@ test('river layout leaves only connected marked bridge crossings', () => {
 
 test('buildGridGraph rejects unknown city layouts', () => {
   assert.throws(() => buildGridGraph({ layout: 'coastal' }), /Unsupported city layout/);
+});
+
+test('road network graphs preserve directed bicycle edges and physical distances', () => {
+  const graph = buildRoadNetworkGraph({
+    layout: 'manhattan_midtown_bicycle',
+    bounds: { minX: 0, maxX: 0.3, minY: 0, maxY: 0.1 },
+    nodes: [
+      { key: 'a', x: 0, y: 0 },
+      { key: 'b', x: 0.1, y: 0 },
+      { key: 'c', x: 0.3, y: 0 }
+    ],
+    edges: [
+      { from: 'a', to: 'b', distanceKm: 0.12, highway: 'secondary' },
+      { from: 'b', to: 'c', distanceKm: 0.24, highway: 'cycleway' }
+    ],
+    depotNodeKeys: ['a'],
+    requestLocations: [{ key: 'b', kind: 'restaurant', weight: 1 }]
+  });
+
+  assert.equal(graph.kind, 'osm-bike');
+  assert.equal(getEdge(graph, { key: 'a' }, { key: 'b' }).distanceKm, 0.12);
+  assert.equal(getEdge(graph, { key: 'b' }, { key: 'a' }), null);
+  assert.deepEqual(shortestPath(graph, { key: 'a' }, { key: 'c' }).map(node => node.key), ['a', 'b', 'c']);
+  assert.equal(nodeDistance(graph, { key: 'a' }, { key: 'c' }), 0.36);
+  assert.equal(nearestNode(graph, { x: 0.11, y: 0 }).key, 'b');
+  assert.equal(graph.depotNodes[0].key, 'a');
+  assert.equal(graph.requestLocations[0].node.key, 'b');
+});
+
+test('road network graph rejects malformed directed edges', () => {
+  assert.throws(() => buildRoadNetworkGraph({
+    layout: 'test-road',
+    bounds: { minX: 0, maxX: 1, minY: 0, maxY: 1 },
+    nodes: [{ key: 'a', x: 0, y: 0 }],
+    edges: [{ from: 'a', to: 'missing', distanceKm: 1 }],
+    depotNodeKeys: ['a']
+  }), /known nodes with positive distances/);
 });
 
 test('city-center roads have heavier base congestion than outlying roads', () => {

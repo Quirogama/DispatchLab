@@ -137,11 +137,149 @@ export function buildGridGraph({ columns = 12, rows = 8, layout = 'grid' } = {})
     }
   }
 
-  return { columns, rows, layout, nodes, adjacency };
+  return {
+    columns,
+    rows,
+    layout,
+    nodes,
+    adjacency,
+    nodeByKey: new Map(nodes.map(node => [node.key, node]))
+  };
+}
+
+export function buildRoadNetworkGraph(network, bikeSpeedProfile = null, trafficProfile = null) {
+  if (!network || !Array.isArray(network.nodes) || network.nodes.length === 0 ||
+    !Array.isArray(network.edges) || network.edges.length === 0 ||
+    typeof network.layout !== 'string') {
+    throw new Error('Road network data must include a layout, nodes and directed edges.');
+  }
+  const bounds = network.bounds;
+  if (!bounds || !Number.isFinite(bounds.minX) || !Number.isFinite(bounds.maxX) ||
+    !Number.isFinite(bounds.minY) || !Number.isFinite(bounds.maxY) ||
+    bounds.maxX <= bounds.minX || bounds.maxY <= bounds.minY) {
+    throw new Error('Road network data must include finite, non-empty map bounds.');
+  }
+  if (!Array.isArray(network.depotNodeKeys) || network.depotNodeKeys.length === 0) {
+    throw new Error('Road network data must include at least one depot node.');
+  }
+
+  const nodes = network.nodes.map(node => {
+    if (typeof node.key !== 'string' || !Number.isFinite(node.x) ||
+      !Number.isFinite(node.y)) {
+      throw new Error('Road network nodes require a string key and finite map coordinates.');
+    }
+    return { ...node };
+  });
+  const nodeByKey = new Map(nodes.map(node => [node.key, node]));
+  if (nodeByKey.size !== nodes.length) {
+    throw new Error('Road network node keys must be unique.');
+  }
+
+  let trafficBySegment = null;
+  if (trafficProfile !== null) {
+    if (trafficProfile?.version !== 1 || !Array.isArray(trafficProfile.segments)) {
+      throw new Error('The traffic profile must include version 1 segment observations.');
+    }
+    trafficBySegment = new Map();
+    trafficProfile.segments.forEach(segment => {
+      if (typeof segment.key !== 'string' || !Number.isFinite(segment.congestion) ||
+        segment.congestion < 0.08 || segment.congestion > 3.5 ||
+        !['nyc_dot', 'road_network_prior'].includes(segment.source) ||
+        trafficBySegment.has(segment.key)) {
+        throw new Error('Traffic profile segments require unique keys, valid sources and congestion values.');
+      }
+      trafficBySegment.set(segment.key, segment);
+    });
+    const networkSegments = new Set(network.edges.map(edge =>
+      [edge.from, edge.to].sort().join('|')
+    ));
+    if (trafficBySegment.size !== networkSegments.size ||
+      [...networkSegments].some(key => !trafficBySegment.has(key))) {
+      throw new Error('Traffic profile must cover every physical road segment exactly once.');
+    }
+  }
+
+  const adjacency = new Map(nodes.map(node => [node.key, []]));
+  network.edges.forEach(sourceEdge => {
+    const from = nodeByKey.get(sourceEdge.from);
+    const to = nodeByKey.get(sourceEdge.to);
+    if (!from || !to || !Number.isFinite(sourceEdge.distanceKm) || sourceEdge.distanceKm <= 0) {
+      throw new Error('Road network edges must connect known nodes with positive distances.');
+    }
+
+    const segmentKey = [from.key, to.key].sort().join('|');
+    const profileSegment = trafficBySegment?.get(segmentKey);
+    const congestion = profileSegment?.congestion ?? 0.2;
+    adjacency.get(from.key).push({
+      key: to.key,
+      x: to.x,
+      y: to.y,
+      distanceKm: sourceEdge.distanceKm,
+      highway: sourceEdge.highway,
+      cycleway: sourceEdge.cycleway,
+      congestion,
+      traffic: 0,
+      trafficSource: profileSegment?.source ?? 'default',
+      segmentKey,
+      weight: sourceEdge.distanceKm * (1 + congestion * 1.8)
+    });
+  });
+
+  const simulationNodeKeys = network.simulationNodeKeys ?? nodes.map(node => node.key);
+  const simulationNodes = simulationNodeKeys.map(key => {
+    const node = nodeByKey.get(key);
+    if (!node) throw new Error(`Road network simulation area references unknown node ${key}.`);
+    return node;
+  });
+  if (simulationNodes.length === 0) {
+    throw new Error('Road network simulation area must contain at least one node.');
+  }
+  const viewportBounds = simulationNodes.reduce((result, node) => ({
+    minX: Math.min(result.minX, node.x),
+    maxX: Math.max(result.maxX, node.x),
+    minY: Math.min(result.minY, node.y),
+    maxY: Math.max(result.maxY, node.y)
+  }), { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity });
+  const depotNodes = (network.depotNodeKeys ?? []).map(key => {
+    const node = nodeByKey.get(key);
+    if (!node) throw new Error(`Road network depot references unknown node ${key}.`);
+    return node;
+  });
+  const requestLocations = (network.requestLocations ?? []).map(location => {
+    const node = nodeByKey.get(location.key);
+    if (!node || !Number.isFinite(location.weight) || location.weight <= 0) {
+      throw new Error('Road network demand locations must reference known nodes with positive weights.');
+    }
+    return { node, kind: location.kind, weight: location.weight };
+  });
+
+  if (bikeSpeedProfile &&
+    (!Number.isFinite(bikeSpeedProfile.overall?.medianKmh) ||
+      bikeSpeedProfile.overall.medianKmh <= 0 ||
+      !Array.isArray(bikeSpeedProfile.hourly) ||
+      bikeSpeedProfile.hourly.length === 0)) {
+    throw new Error('The bicycle speed profile must include an overall median and hourly observations.');
+  }
+
+  return {
+    columns: 0,
+    rows: 0,
+    layout: network.layout,
+    kind: 'osm-bike',
+    nodes,
+    nodeByKey,
+    adjacency,
+    bounds: network.bounds,
+    viewportBounds,
+    simulationNodes,
+    depotNodes,
+    requestLocations,
+    bikeSpeedProfile
+  };
 }
 
 export function toNodeKey(node) {
-  return `${node.x},${node.y}`;
+  return node?.key ?? `${node.x},${node.y}`;
 }
 
 export function getEdge(graph, from, to) {
@@ -169,7 +307,7 @@ export function recomputeEdgeWeights(graph) {
 }
 
 export function nearestNode(graph, point) {
-  let best = { x: 0, y: 0 };
+  let best = graph.nodes[0] ?? { x: 0, y: 0 };
   let bestDistance = Infinity;
 
   for (const node of graph.nodes) {
@@ -179,7 +317,7 @@ export function nearestNode(graph, point) {
 
     if (distance < bestDistance) {
       bestDistance = distance;
-      best = { x: node.x, y: node.y };
+      best = graph.kind === 'osm-bike' ? node : { x: node.x, y: node.y };
     }
   }
 
@@ -233,7 +371,7 @@ export function shortestPath(graph, start, end, edgeCost = edge => edge.weight ?
     if (currentKey === endKey) break;
 
     for (const neighbor of graph.adjacency.get(currentKey) ?? []) {
-      const neighborKey = `${neighbor.x},${neighbor.y}`;
+      const neighborKey = toNodeKey(neighbor);
       const edgeWeight = edgeCost(neighbor);
       const candidateCost = (costs.get(currentKey) ?? Infinity) + edgeWeight;
 
@@ -253,8 +391,15 @@ export function shortestPath(graph, start, end, edgeCost = edge => edge.weight ?
   let cursor = endKey;
 
   while (cursor) {
-    const [x, y] = cursor.split(',').map(Number);
-    route.unshift({ x, y });
+    const node = graph.nodeByKey?.get(cursor);
+    if (node && graph.kind === 'osm-bike') {
+      route.unshift({ ...node });
+    } else if (node) {
+      route.unshift({ x: node.x, y: node.y });
+    } else {
+      const [x, y] = cursor.split(',').map(Number);
+      route.unshift({ x, y });
+    }
     cursor = previous.get(cursor) ?? null;
   }
 
@@ -265,8 +410,9 @@ export function nodeDistance(graph, start, end) {
   const route = shortestPath(graph, start, end, edge => edge.distanceKm ?? GRID_EDGE_DISTANCE_KM);
   return route.slice(1).reduce((total, node, index) => {
     const previous = route[index];
-    return total + Math.hypot(node.x - previous.x, node.y - previous.y) *
-      GRID_EDGE_DISTANCE_KM;
+    const edge = getEdge(graph, previous, node);
+    return total + (edge?.distanceKm ??
+      Math.hypot(node.x - previous.x, node.y - previous.y) * GRID_EDGE_DISTANCE_KM);
   }, 0);
 }
 

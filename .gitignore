@@ -146,6 +146,7 @@ celerybeat.pid
 *.rdb
 *.aof
 *.pid
+data/nyc-midtown/*citibike-tripdata.zip
 
 # RabbitMQ
 mnesia/

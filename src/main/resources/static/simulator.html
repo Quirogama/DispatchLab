@@ -43,9 +43,10 @@
                     </div>
                 </div>
                 <div class="board-wrap">
-                    <canvas id="board" role="img" aria-label="Interactive courier dispatch map. Click an intersection to place a delivery request."></canvas>
-                    <div class="board-hint">Click an intersection to place a delivery request</div>
-                    <div class="board-signal"><span class="live-dot"></span>LIVE TRAFFIC</div>
+                    <canvas id="board" role="img" aria-label="Interactive courier dispatch map. Click a street location to place an order."></canvas>
+                    <div class="board-hint">Click a street location to place an order</div>
+                    <div class="board-signal"><span class="live-dot"></span>SIMULATED TRAFFIC</div>
+                    <a class="map-attribution" id="mapAttribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" hidden>© OpenStreetMap contributors</a>
                 </div>
                 <div class="timeline">
                     <span class="timeline-label">T+ <strong id="clock">00:00</strong></span>
@@ -85,8 +86,11 @@
                         <option value="grid" selected>Grid</option>
                         <option value="radial">Radial + rings</option>
                         <option value="river">River crossings</option>
+                        <option value="manhattan_midtown_bicycle">Manhattan · Midtown (bike network)</option>
                     </select>
-                    <label class="seed-row" for="seed"><span>Scenario seed</span><input id="seed" type="number" min="0" step="1" value="90210"></label>
+                    <p class="comparison-note" id="cityLayoutNote"></p>
+                    <a class="city-data-attribution" id="bikeDataAttribution" href="https://citibikenyc.com/system-data" target="_blank" rel="noopener" hidden>Citi Bike System Data · November 2026</a>
+                    <label class="seed-row" for="seed"><span>Scenario seed</span><input id="seed" type="number" min="0" step="1" value="58"></label>
                     <label class="range-row" for="demand"><span>Demand intensity</span><output id="demandValue">Medium</output></label>
                     <input id="demand" type="range" min="1" max="3" value="2">
                     <label class="range-row" for="courierCount"><span>Courier fleet</span><output id="courierValue">6 riders</output></label>
@@ -141,6 +145,6 @@
             <button class="primary-action" id="viewDetailedResultsButton" type="button">View results</button>
         </div>
     </dialog>
-    <script type="module" src="/app.js?v=20261231-16"></script>
+    <script type="module" src="/app.js?v=20270101-4"></script>
 </body>
 </html>

@@ -1,6 +1,12 @@
-import { nearestNode, getEffectiveTraffic, getEdge } from './dispatch-logic.js?v=20261230-8';
+import {
+    buildRoadNetworkGraph,
+    nearestNode,
+    getEffectiveTraffic,
+    getEdge,
+    toNodeKey
+} from './dispatch-logic.js?v=20270101-1';
 import { calculateMetrics, summarizeRun } from './metrics.js?v=20261230-1';
-import { t } from './i18n.js?v=20261231-6';
+import { t } from './i18n.js?v=20270101-1';
 import {
     addSimulationRequest,
     advanceSimulation,
@@ -8,7 +14,7 @@ import {
     DEFAULT_DEMAND_DELAY_SECONDS,
     SIMULATION_STEP_MILLISECONDS,
     generateScenarioEvents,
-} from './simulation-engine.js?v=20261230-11';
+} from './simulation-engine.js?v=20270101-5';
 
 const canvas = document.querySelector('#board');
 const context = canvas.getContext('2d');
@@ -34,12 +40,15 @@ const singleRunControls = [
 ];
 const grid = { columns: 15, rows: 6 };
 const SIMULATION_DURATION_SECONDS = 7200;
+const MANHATTAN_LAYOUT = 'manhattan_midtown_bicycle';
 const SINGLE_RUN_SPEED = 120;
 const SINGLE_RUN_STEP_MILLISECONDS = 100;
+const MANHATTAN_SINGLE_RUN_SPEED = 240;
+const MANHATTAN_SINGLE_RUN_STEP_MILLISECONDS = 500;
 const MAX_FRAME_DELTA_MS = 50;
 let singleRunAccumulator = 0;
 let previousCourierPositions = null;
-const canvasRatio = 5.25 / grid.columns;
+const syntheticCanvasRatio = 5.25 / grid.columns;
 const depots = [{ x: 1, y: 1 }, { x: 13, y: 1 }, { x: 2, y: 4 }, { x: 12, y: 4 }];
 const requestColors = ['#e5684c', '#f09b52', '#c94f59'];
 const courierNames = ['Maya', 'Leo', 'Nora', 'Sam', 'Iris', 'Alex', 'Zoe', 'Noah', 'Lina', 'Kai'];
@@ -62,24 +71,88 @@ let singleRunActive = false;
 let singleRunPaused = false;
 let lastSingleRunFrame = null;
 let singleRunAlgorithm;
+let manhattanNetworkData;
+let manhattanSpeedProfile;
+let manhattanTrafficProfile;
+let manhattanDataPromise;
 
 function readSeed() {
     const raw = document.querySelector('#seed').value.trim();
-    if (raw === '') return 90210;
+    if (raw === '') return 58;
     const seed = Number(raw);
-    return Number.isFinite(seed) ? seed : 90210;
+    return Number.isFinite(seed) ? seed : 58;
 }
 
 function themeColor(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
+function graphForSelectedLayout() {
+      if (cityLayoutInput.value !== MANHATTAN_LAYOUT) return null;
+      if (!manhattanNetworkData || !manhattanSpeedProfile || !manhattanTrafficProfile) {
+          throw new Error('Manhattan bicycle data has not finished loading.');
+      }
+      return buildRoadNetworkGraph(
+          manhattanNetworkData,
+          manhattanSpeedProfile,
+          manhattanTrafficProfile
+      );
+}
+
+async function loadManhattanData() {
+      if (!manhattanDataPromise) {
+          manhattanDataPromise = Promise.all([
+              fetch('/data/manhattan-midtown-bicycle-network.json'),
+              fetch('/data/manhattan-citibike-speed-profile.json'),
+              fetch('/data/manhattan-dot-traffic-profile.json')
+          ]).then(async ([networkResponse, profileResponse, trafficResponse]) => {
+              if (!networkResponse.ok || !profileResponse.ok || !trafficResponse.ok) {
+                  throw new Error(
+                      `Map data request failed (${networkResponse.status}, ` +
+                      `${profileResponse.status}, ${trafficResponse.status}).`
+                  );
+              }
+              const [network, profile, trafficProfile] = await Promise.all([
+                  networkResponse.json(),
+                  profileResponse.json(),
+                  trafficResponse.json()
+              ]);
+              buildRoadNetworkGraph(network, profile, trafficProfile);
+              manhattanNetworkData = network;
+              manhattanSpeedProfile = profile;
+              manhattanTrafficProfile = trafficProfile;
+          }).catch(error => {
+              manhattanDataPromise = null;
+              throw error;
+          });
+      }
+      return manhattanDataPromise;
+}
+
+function canvasRatio() {
+    const bounds = state?.graph?.viewportBounds ?? state?.graph?.bounds;
+    return bounds
+        ? (bounds.maxY - bounds.minY) / (bounds.maxX - bounds.minX)
+        : syntheticCanvasRatio;
+}
+
+function updateCityLayoutNote() {
+    const manhattanSelected = cityLayoutInput.value === MANHATTAN_LAYOUT;
+    document.querySelector('#cityLayoutNote').textContent = t(manhattanSelected
+        ? 'Manhattan’s OSM bike network, Citi Bike e-bike speed proxies and an NYC DOT vehicle-speed snapshot inform the map; order demand and minute-to-minute traffic variation are simulated.'
+        : 'Synthetic city layouts use generic street and traffic assumptions.');
+    document.querySelector('#mapAttribution').hidden = !manhattanSelected;
+    document.querySelector('#bikeDataAttribution').hidden = !manhattanSelected;
+}
+
 function createState() {
     const courierCount = Number(courierInput.value);
     const seed = readSeed();
+    const graph = graphForSelectedLayout();
     return createSimulationState({
         grid,
-        depots,
+        graph,
+        depots: graph?.depotNodes ?? depots,
         courierCount,
         courierNames,
         seed,
@@ -107,13 +180,23 @@ function resizeCanvas() {
     const bounds = canvas.getBoundingClientRect();
     const ratio = window.devicePixelRatio || 1;
     canvas.width = bounds.width * ratio;
-    canvas.height = bounds.width * canvasRatio * ratio;
-    canvas.style.height = `${bounds.width * canvasRatio}px`;
+    canvas.height = bounds.width * canvasRatio() * ratio;
+    canvas.style.height = `${bounds.width * canvasRatio()}px`;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     draw();
 }
 
 function point(station, width, height) {
+    const bounds = state.graph.viewportBounds ?? state.graph.bounds;
+    if (bounds) {
+        const mapWidth = bounds.maxX - bounds.minX;
+        const mapHeight = bounds.maxY - bounds.minY;
+        const scale = Math.min((width - 32) / mapWidth, (height - 32) / mapHeight);
+        return {
+            x: (width - mapWidth * scale) / 2 + (station.x - bounds.minX) * scale,
+            y: (height - mapHeight * scale) / 2 + (bounds.maxY - station.y) * scale
+        };
+    }
     return { x: (station.x + 0.5) * width / grid.columns, y: (station.y + 0.5) * height / grid.rows };
 }
 
@@ -127,7 +210,7 @@ function drawStreetNetwork(width, height) {
     context.fillStyle = themeColor('--map-surface');
     context.fillRect(0, 0, width, height);
 
-    if (state.graph.layout === 'river') {
+    if (!state.graph.bounds && state.graph.layout === 'river') {
         const riverY = Math.floor(grid.rows / 2) * height / grid.rows;
         context.beginPath();
         context.moveTo(0, riverY);
@@ -141,28 +224,39 @@ function drawStreetNetwork(width, height) {
 
     const seen = new Set();
     state.graph.nodes.forEach(node => {
-        const key = `${node.x},${node.y}`;
+        const key = toNodeKey(node);
         (state.graph.adjacency.get(key) ?? []).forEach(neighbor => {
-            const edgeKey = [key, `${neighbor.x},${neighbor.y}`].sort().join('|');
+            const targetKey = toNodeKey(neighbor);
+            const edgeKey = neighbor.segmentKey ?? [key, targetKey].sort().join('|');
             if (seen.has(edgeKey)) return;
             seen.add(edgeKey);
 
             const start = point(node, width, height);
             const end = point(neighbor, width, height);
             const congestion = getEffectiveTraffic(neighbor);
-            const specialRoadWidth = neighbor.bridge ? 2.6 : neighbor.ring ? 1.2 : neighbor.spoke ? 0.6 : 0;
+            const specialRoadWidth = neighbor.bridge
+                ? 2.6
+                : neighbor.ring
+                    ? 1.2
+                    : neighbor.spoke
+                        ? 0.6
+                        : 0;
 
             context.beginPath();
             context.moveTo(start.x, start.y);
             context.lineTo(end.x, end.y);
             context.strokeStyle = neighbor.bridge ? '#eed08a' : edgeTrafficColor(congestion);
-            context.lineWidth = 1.2 + Math.min(congestion, 2.5) * 1.2 + specialRoadWidth;
+            context.lineWidth = state.graph.bounds
+                ? 0.8 + Math.min(congestion, 2.5) * 0.45 +
+                    (neighbor.highway === 'cycleway' ? 0.7 : 0)
+                : 1.2 + Math.min(congestion, 2.5) * 1.2 + specialRoadWidth;
             context.globalAlpha = 0.8;
             context.stroke();
         });
     });
 
     context.globalAlpha = 1;
+    if (state.graph.bounds) return;
     context.fillStyle = themeColor('--map-node');
     context.strokeStyle = themeColor('--map-border');
     context.lineWidth = 1.1;
@@ -177,12 +271,12 @@ function drawStreetNetwork(width, height) {
 
 function draw(interpolation = 1) {
     const width = canvas.clientWidth;
-    const height = width * canvasRatio;
+    const height = canvas.clientHeight;
     context.clearRect(0, 0, width, height);
     context.lineCap = 'round';
     drawStreetNetwork(width, height);
 
-    depots.forEach(depot => {
+    (state.graph.depotNodes?.length ? state.graph.depotNodes : depots).forEach(depot => {
         const depotPoint = point(depot, width, height);
         context.fillStyle = '#168b83';
         context.beginPath();
@@ -244,7 +338,9 @@ function draw(interpolation = 1) {
         const courierPoint = point(displayCourier, width, height);
         const size = 12;
 
-        const currentNode = { x: Math.round(courier.x), y: Math.round(courier.y) };
+        const currentNode = state.graph.bounds
+            ? { key: courier.routeFromKey }
+            : { x: Math.round(courier.x), y: Math.round(courier.y) };
         let nextNode = null;
         if (courier.route && courier.route.length > 0) nextNode = courier.route[0];
         const currentEdge = nextNode ? getEdge(state.graph, currentNode, nextNode) : null;
@@ -487,9 +583,12 @@ function runSingleSimulation() {
     const seed = readSeed();
     const courierCount = Number(courierInput.value);
     const layout = cityLayoutInput.value;
+    const graph = graphForSelectedLayout();
+    const scenarioDepots = graph?.depotNodes ?? depots;
     const durationSeconds = SIMULATION_DURATION_SECONDS;
     const scenarioEvents = generateScenarioEvents({
         grid,
+        graph,
         seed,
         courierCount,
         demandDelay: demandDelay(),
@@ -497,7 +596,8 @@ function runSingleSimulation() {
     });
     state = createSimulationState({
         grid,
-        depots,
+        graph,
+        depots: scenarioDepots,
         courierNames,
         seed,
         courierCount,
@@ -534,14 +634,16 @@ async function runComparison() {
     const seed = readSeed();
     const courierCount = Number(courierInput.value);
     const layout = cityLayoutInput.value;
+    const scenarioGraph = graphForSelectedLayout();
     const durationSeconds = SIMULATION_DURATION_SECONDS;
     const stepMilliseconds = SIMULATION_STEP_MILLISECONDS;
-    const replayStepsPerTick = 4;
+    const replayStepsPerTick = layout === MANHATTAN_LAYOUT ? 12 : 4;
     const comparisonSpeed = 2.85;
     const replayDelay = 1;
     let comparisonCompleted = false;
     const scenarioEvents = generateScenarioEvents({
         grid,
+        graph: scenarioGraph,
         seed,
         courierCount,
         demandDelay: demandDelay(),
@@ -571,9 +673,11 @@ async function runComparison() {
             if (comparisonCancelled) break;
             const algorithm = algorithms[index];
             const label = algorithmInput.querySelector(`[value="${algorithm}"]`).textContent;
+            const graph = graphForSelectedLayout();
             state = createSimulationState({
                 grid,
-                depots,
+                graph,
+                depots: graph?.depotNodes ?? depots,
                 courierNames,
                 seed,
                 courierCount,
@@ -692,13 +796,20 @@ function frame(timestamp) {
         } else {
             const wallDelta = Math.min(timestamp - lastSingleRunFrame, MAX_FRAME_DELTA_MS);
             lastSingleRunFrame = timestamp;
-            singleRunAccumulator += wallDelta * SINGLE_RUN_SPEED;
+            const isManhattan = state.graph.kind === 'osm-bike';
+            const simulationSpeed = isManhattan
+                ? MANHATTAN_SINGLE_RUN_SPEED
+                : SINGLE_RUN_SPEED;
+            const stepMilliseconds = isManhattan
+                ? MANHATTAN_SINGLE_RUN_STEP_MILLISECONDS
+                : SINGLE_RUN_STEP_MILLISECONDS;
+            singleRunAccumulator += wallDelta * simulationSpeed;
             try {
-                while (singleRunAccumulator >= SINGLE_RUN_STEP_MILLISECONDS &&
+                while (singleRunAccumulator >= stepMilliseconds &&
                        state.elapsed * 1000 < SIMULATION_DURATION_SECONDS * 1000) {
                     previousCourierPositions = state.couriers.map(({ x, y }) => ({ x, y }));
-                    advanceSimulation(state, SINGLE_RUN_STEP_MILLISECONDS);
-                    singleRunAccumulator -= SINGLE_RUN_STEP_MILLISECONDS;
+                    advanceSimulation(state, stepMilliseconds);
+                    singleRunAccumulator -= stepMilliseconds;
                     if (state.elapsed * 1000 >= SIMULATION_DURATION_SECONDS * 1000) {
                         singleRunAccumulator = 0;
                         break;
@@ -718,7 +829,13 @@ function frame(timestamp) {
         lastSingleRunFrame = null;
     }
     const interpolation = singleRunActive && previousCourierPositions
-        ? Math.min(singleRunAccumulator / SINGLE_RUN_STEP_MILLISECONDS, 1)
+        ? Math.min(
+            singleRunAccumulator /
+                (state.graph.kind === 'osm-bike'
+                    ? MANHATTAN_SINGLE_RUN_STEP_MILLISECONDS
+                    : SINGLE_RUN_STEP_MILLISECONDS),
+            1
+        )
         : 1;
     draw(interpolation);
     animationFrame = requestAnimationFrame(frame);
@@ -769,6 +886,7 @@ function reset() {
     }
     cancelAnimationFrame(animationFrame);
     state = createState();
+    updateCityLayoutNote();
     experimentResults.splice(0, experimentResults.length);
     document.querySelector('#comparisonProgressWrap').classList.remove('active');
     document.querySelector('#comparisonProgress').value = 0;
@@ -791,7 +909,28 @@ algorithmInput.addEventListener('change', () => {
     state.algorithm = algorithmInput.value;
     draw();
 });
-cityLayoutInput.addEventListener('change', reset);
+cityLayoutInput.addEventListener('change', async () => {
+    if (cityLayoutInput.value === MANHATTAN_LAYOUT) {
+        cityLayoutInput.disabled = true;
+        playButton.disabled = true;
+        document.querySelector('#compareButton').disabled = true;
+        statusLine.textContent = t('Loading Manhattan bicycle data.');
+        try {
+            await loadManhattanData();
+        } catch (error) {
+            console.error('Unable to load Manhattan bicycle data.', error);
+            cityLayoutInput.value = state.layout;
+            statusLine.textContent = `${t('Could not load Manhattan bicycle data.')} ${error.message}`;
+            return;
+        } finally {
+            cityLayoutInput.disabled = false;
+            playButton.disabled = false;
+            document.querySelector('#compareButton').disabled = false;
+        }
+    }
+    reset();
+    resizeCanvas();
+});
 demandInput.addEventListener('input', updateDemandValue);
 document.querySelector('#seed').addEventListener('change', reset);
 courierInput.addEventListener('input', () => {
@@ -829,7 +968,7 @@ canvas.addEventListener('click', event => {
     let closestNode = null;
     let closestDistance = Number.POSITIVE_INFINITY;
 
-    state.graph.nodes.forEach(node => {
+    (state.graph.simulationNodes ?? state.graph.nodes).forEach(node => {
         const center = point(node, width, height);
         const dx = pointer.x - center.x;
         const dy = pointer.y - center.y;
@@ -841,7 +980,7 @@ canvas.addEventListener('click', event => {
         }
     });
 
-    const pickup = closestNode ? { x: closestNode.x, y: closestNode.y } : nearestNode(state.graph, { x: 0, y: 0 });
+    const pickup = closestNode ?? nearestNode(state.graph, { x: 0, y: 0 });
     addRequest(pickup);
 });
 window.addEventListener('resize', resizeCanvas);
@@ -852,8 +991,10 @@ renderResults();
 document.addEventListener('dispatchlab:language', () => {
     updateDemandValue();
     document.querySelector('#courierValue').textContent = `${courierInput.value} ${t('riders')}`;
+    updateCityLayoutNote();
     renderResults();
 });
+updateCityLayoutNote();
 updateDemandValue();
 document.addEventListener('dispatchlab:theme', draw);
 animationFrame = requestAnimationFrame(frame);

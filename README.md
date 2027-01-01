@@ -19,8 +19,8 @@ randomized 2-5 minute restaurant pickup wait, a 45-120 second delivery handoff,
 and a 30-minute customer-facing SLA measured from order creation. Completed
 late deliveries and outstanding orders past their SLA count as misses.
 
-Low, medium, and high demand generate 10, 20, and 30 orders per simulated hour.
-The default two-hour scenario therefore creates 20, 40, or 60 orders,
+Low, medium, and high demand generate 10, 15, and 30 orders per simulated hour.
+The default two-hour scenario therefore creates 20, 30, or 60 orders,
 respectively. Arrival times vary within each demand interval while preserving
 its order count. Pickup and destination stations are sampled uniformly.
 Traffic, demand, and service times are seeded and replayed unchanged across
@@ -30,6 +30,13 @@ field forecasts. Distance-based policies use shortest-distance routes;
 Traffic-aware dispatch matches by estimated end-to-end travel time, request
 age, and priority.
 
+The human-response baselines model offers as fallible: independent acceptance
+uses a 75% acceptance assumption and 12-28 second response time; incentive-based
+self-selection uses 95% and 6-14 seconds. A declined offer is retried with a
+different courier. These are scenario assumptions, not empirically calibrated
+acceptance rates; self-selection still chooses offers centrally using the
+priority bonus and estimated courier cost.
+
 The simulator offers three synthetic street layouts on the same 15-by-6,
 500-meter intersection grid: **Grid** is the baseline; **Radial + rings** adds
 diagonal spokes and marked ring roads; and **River crossings** blocks crossings
@@ -38,8 +45,75 @@ road connectivity and total road length, compare dispatch strategies within
 the same layout rather than treating results across layouts as equivalent.
 They are illustrative archetypes, not mapped or calibrated real cities.
 
-Individual runs play back two simulated hours in about 60 seconds. This display
-speed does not change simulated travel speeds, service times, or SLA metrics.
+### Manhattan bicycle pilot
+
+The optional **Manhattan · Midtown (bike network)** scenario uses a real,
+bicycle-accessible OpenStreetMap street graph for the bounded Midtown area
+`40.748,-74.015,40.765,-73.966`. The preprocessed graph contains 3,975
+strongly connected road nodes and 5,289 directed road segments. Bicycle access
+tags and one-way exceptions are applied before routing. OSM returns complete
+road ways intersecting the query rectangle, so the routable graph retains some
+geometry outside it; depots, food POIs and generated destinations are confined
+to the rectangle. The map viewport is cropped to those simulation bounds while
+the extra road geometry remains available for route continuity. OSM
+restaurants, fast-food locations, food
+courts and cafes provide weighted pickup-location proxies; destination nodes
+and order volumes remain synthetic. These locations are not real delivery
+orders or customer data.
+
+The e-bike speed profile is derived from Citi Bike's November 2026 trip history.
+It includes 127,350 routeable electric-bike trips whose start and end stations
+fall inside the same Midtown bounds. For each trip, the shortest directed OSM
+bicycle route between its stations is divided by the reported station-to-station
+duration. The profile excludes trips outside 60–3,600 seconds, trips below
+100 m, implausible speeds above 45 km/h, and stations more than 200 m from the
+network. This is a conservative **effective mobility-speed proxy**, not a
+measured ride trajectory or a delivery-courier speed: actual riders may take
+longer routes, and bike-share trips do not represent courier behavior. The
+overall proxy median is 15.34 km/h (p10 9.13, p90 23.38); the 16:00 and 17:00
+hour medians are 14.72 and 14.45 km/h. The two-hour simulation starts at 16:00
+using the source's hour values, without timezone conversion.
+
+The map's spatial congestion baseline uses an NYC DOT E-ZPass Readers snapshot
+aggregated over 15 minutes (`2026-12-31T23:59:29.000`). Of 87 active sensor
+links, 46 are matched to 992 of 4,336 physical OSM road segments within 20 m.
+Observed motor-vehicle speeds are converted to a congestion proxy relative to
+road-class reference speeds; they are **not bicycle speeds** and do not
+calibrate the Citi Bike e-bike profile. Unmatched segments use an explicit
+prior based on OSM road class, intersection connectivity, and distance from
+the simulation-area edge. Seeded local hotspots then vary the congestion
+overlay during a run, identically across dispatch strategies. This combination
+makes major connected corridors and measured slowdowns visible while keeping
+the map's outer streets comparatively quieter. It is a spatially grounded
+simulation input, not a live feed or a field forecast.
+
+The OSM network and aggregate speed and traffic profiles are bundled under
+`src/main/resources/static/data/`. Their source snapshots and processing
+scripts are in `data/nyc-midtown/` and `scripts/`. To rebuild them:
+
+```powershell
+node scripts\build-nyc-bicycle-network.mjs
+curl.exe -L "https://s3.amazonaws.com/tripdata/202611-citibike-tripdata.zip" -o data\nyc-midtown\202611-citibike-tripdata.zip
+python scripts\derive-citibike-speed-profile.py data\nyc-midtown\202611-citibike-tripdata.zip
+node scripts\derive-nyc-dot-traffic-profile.mjs
+```
+
+The traffic snapshot comes from NYC DOT's [E-ZPass Readers 2026 dataset](https://data.cityofnewyork.us/Transportation/EZ-Pass-Readers-2026/6a2s-2t65).
+
+The Citi Bike archive is intentionally not committed; the profile script uses
+Python's standard library and writes only aggregated hourly statistics. OSM
+data is © OpenStreetMap contributors and is available under the
+[ODbL](https://www.openstreetmap.org/copyright). Citi Bike trip data is provided
+under its [Data Use Policy](https://www.citibikenyc.com/data-sharing-policy);
+the project uses aggregated mobility statistics rather than redistributing
+individual trip records. All city layouts should still be compared only against
+strategies run on the same layout and workload.
+
+Synthetic-layout runs play back two simulated hours in about 60 seconds.
+Manhattan single-strategy runs use 500 ms steps at 240x playback; strategy
+comparisons keep their existing 2-second simulation steps and group more steps
+between map redraws. Playback tuning does not alter travel speeds, service
+times, or SLA definitions.
 Couriers are assumed to remain on duty for the full two-hour scenario; breaks,
 shift changes, and fatigue are not modeled.
 
@@ -222,6 +296,9 @@ The simulation engine is deterministic for a given seed and scenario. Policy
 comparisons pre-generate the same request workload for every strategy, then
 advance each run for the same simulated duration. This prevents a faster
 policy from accidentally receiving a different demand stream.
+The simulator's default seed, 58, is the closest to the four-policy Manhattan
+metric average in an exploratory 20-seed sample; it is a representative example,
+not a substitute for multi-seed analysis.
 
 After a comparison finishes, use **Open analysis dashboard** to open the
 standalone `/dashboard.html` operations view. It presents throughput and

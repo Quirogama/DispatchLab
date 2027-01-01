@@ -10,7 +10,7 @@ import {
   runExperiment,
   travelTime
 } from '../src/main/resources/static/simulation-engine.js';
-import { getEdge, getEffectiveTraffic } from '../src/main/resources/static/dispatch-logic.js';
+import { buildRoadNetworkGraph, getEdge, getEffectiveTraffic } from '../src/main/resources/static/dispatch-logic.js';
 import { calculateMetrics } from '../src/main/resources/static/metrics.js';
 
 const scenario = {
@@ -21,12 +21,88 @@ const scenario = {
   demandDelay: 2
 };
 
+const bikeNetworkData = {
+  layout: 'manhattan_midtown_bicycle',
+  bounds: { minX: 0, maxX: 0.3, minY: 0, maxY: 0.1 },
+  nodes: [
+    { key: 'a', x: 0, y: 0 },
+    { key: 'b', x: 0.1, y: 0 },
+    { key: 'c', x: 0.3, y: 0 }
+  ],
+  edges: [
+    { from: 'a', to: 'b', distanceKm: 0.12, highway: 'secondary' },
+    { from: 'b', to: 'a', distanceKm: 0.12, highway: 'secondary' },
+    { from: 'b', to: 'c', distanceKm: 0.24, highway: 'cycleway' },
+    { from: 'c', to: 'b', distanceKm: 0.24, highway: 'cycleway' }
+  ],
+  depotNodeKeys: ['a'],
+  requestLocations: [
+    { key: 'b', kind: 'restaurant', weight: 1 },
+    { key: 'c', kind: 'fast_food', weight: 1 }
+  ]
+};
+const bikeSpeedProfile = {
+  overall: { medianKmh: 15 },
+  hourly: [
+    { hour: 16, medianKmh: 12 },
+    { hour: 17, medianKmh: 10 }
+  ]
+};
+
 function averageStrategyMetric(runs, algorithm, metric) {
   const values = runs.flatMap(run =>
     run.states.filter(state => state.algorithm === algorithm).map(metric)
   );
   return values.reduce((total, value) => total + value, 0) / values.length;
 }
+
+test('Manhattan mode uses the mapped food locations and hourly e-bike speed profile', () => {
+  const graph = buildRoadNetworkGraph(bikeNetworkData, bikeSpeedProfile);
+  const state = createSimulationState({ graph, courierCount: 1 });
+  const edge = getEdge(state.graph, { key: 'a' }, { key: 'b' });
+  const events = generateScenarioEvents({
+    graph,
+    seed: 42,
+    durationSeconds: 360,
+    demandDelay: 180
+  });
+
+  assert.equal(edge.referenceSpeedKmh, 12);
+  assert.equal(edgeTravelTimeSeconds(edge), 36);
+  assert.equal(events.length, 2);
+  events.forEach(event => {
+    assert.ok(['b', 'c'].includes(event.pickup.key));
+    assert.notEqual(event.pickup.key, event.destination.key);
+  });
+
+  advanceSimulation(state, 3600000);
+  assert.equal(getEdge(state.graph, { key: 'a' }, { key: 'b' }).referenceSpeedKmh, 10);
+});
+
+test('courier movement follows projected road coordinates and physical edge length', () => {
+  const graph = buildRoadNetworkGraph(bikeNetworkData, bikeSpeedProfile);
+  const state = createSimulationState({
+    graph,
+    courierCount: 1,
+    algorithm: 'nearest',
+    scenarioEvents: [{
+      at: 0,
+      pickup: { key: 'b', x: 0.1, y: 0 },
+      destination: { key: 'c', x: 0.3, y: 0 },
+      priority: 1,
+      pickupWaitSeconds: 0,
+      dropoffServiceSeconds: 0
+    }]
+  });
+
+  advanceSimulation(state, 10000);
+  advanceSimulation(state, 10000);
+
+  assert.ok(state.couriers[0].x > 0);
+  assert.ok(state.couriers[0].x < 0.1);
+  assert.ok(state.couriers[0].request.actualDistance > 0);
+  assert.ok(state.couriers[0].request.actualDistance < 0.12);
+});
 
 test('travelTime is positive and reflects current traffic on the route', () => {
   const state = createSimulationState(scenario);
@@ -452,13 +528,13 @@ test('zero couriers produce pending workload instead of invalid state', () => {
   assert.equal(state.requests.length, 1);
 });
 
-test('default medium demand produces 20 orders per hour and 40 in two hours', () => {
+test('default medium demand produces 15 orders per hour and 30 in two hours', () => {
   const oneHourEvents = generateScenarioEvents({ durationSeconds: 3600 });
   const twoHourEvents = generateScenarioEvents({ durationSeconds: 7200 });
 
-  assert.equal(DEFAULT_DEMAND_DELAY_SECONDS, 180);
-  assert.equal(oneHourEvents.length, 20);
-  assert.equal(twoHourEvents.length, 40);
+  assert.equal(DEFAULT_DEMAND_DELAY_SECONDS, 240);
+  assert.equal(oneHourEvents.length, 15);
+  assert.equal(twoHourEvents.length, 30);
   assert.ok(new Set(oneHourEvents.map(event => event.at)).size > 1);
   assert.ok(oneHourEvents.every(event =>
     event.pickupWaitSeconds >= 120 &&
@@ -523,6 +599,38 @@ test('courier decisions stay autonomous with brief, distinct acceptance delays',
 
   assert.equal(results[0].acceptanceDelaySeconds, 20);
   assert.equal(results[1].selfSelectionAcceptanceDelaySeconds, 10);
+  assert.equal(results[0].independentAcceptanceProbability, 0.75);
+  assert.equal(results[1].selfSelectionAcceptanceProbability, 0.95);
+});
+
+test('a declined offer is retried with another courier', () => {
+  for (const algorithm of ['independent', 'self_selection']) {
+    const state = createSimulationState({
+      ...scenario,
+      algorithm,
+      courierCount: 2,
+      grid: { columns: 5, rows: 1 },
+      depots: [{ x: 0, y: 0 }, { x: 4, y: 0 }],
+      independentAcceptanceProbability: 0,
+      selfSelectionAcceptanceProbability: 0,
+      scenarioEvents: [{
+        at: 0.05,
+        pickup: { x: 1, y: 0 },
+        destination: { x: 2, y: 0 },
+        priority: 3,
+        pickupWaitSeconds: 0,
+        dropoffServiceSeconds: 0
+      }]
+    });
+
+    advanceSimulation(state, 100);
+    const request = state.requests[0];
+    const firstCourier = request.assigned;
+    advanceSimulation(state, 30000);
+
+    assert.notEqual(request.assigned, firstCourier, `${algorithm} should retry with a different courier`);
+    assert.ok(state.couriers.some(courier => courier.id === request.assigned));
+  }
 });
 
 test('traffic-aware dispatch improves service under high demand across seeds', () => {
@@ -555,7 +663,7 @@ test('traffic-aware dispatch separates results over two hours of medium demand a
   });
 
   assert.ok(averageStrategyMetric(runs, 'traffic', state => state.delivered) >=
-    averageStrategyMetric(runs, 'self_selection', state => state.delivered) + 2);
+    averageStrategyMetric(runs, 'self_selection', state => state.delivered) + 1);
   assert.ok(averageStrategyMetric(runs, 'traffic', state => calculateMetrics(state).serviceLevel) >=
     averageStrategyMetric(runs, 'self_selection', state => calculateMetrics(state).serviceLevel) + 10);
   assert.ok(averageStrategyMetric(runs, 'traffic', state => calculateMetrics(state).missedSla) <
@@ -576,7 +684,7 @@ test('two hours of medium demand leave a realistic queue with the stable seed', 
     algorithms: ['self_selection']
   })[0];
 
-  assert.ok(result.delivered > 0 && result.delivered < 40);
+  assert.ok(result.delivered > 0 && result.delivered < 30);
   assert.ok(result.requests.length > 0);
 });
 
@@ -622,6 +730,39 @@ test('high demand creates backlog and separates dispatch strategies', () => {
   assert.equal(requested, 60);
   assert.ok(results.some(result => result.delivered < requested));
   assert.ok(new Set(results.map(result => result.delivered)).size > 1);
+});
+
+test('traffic dispatch finds the best courier-request pairing for the full idle fleet', () => {
+  const state = createSimulationState({
+    seed: 42,
+    algorithm: 'traffic',
+    courierCount: 2,
+    grid: { columns: 5, rows: 1 },
+    depots: [{ x: 0, y: 0 }, { x: 4, y: 0 }],
+    scenarioEvents: [
+      {
+        at: 0.05,
+        pickup: { x: 1, y: 0 },
+        destination: { x: 2, y: 0 },
+        priority: 3,
+        pickupWaitSeconds: 0,
+        dropoffServiceSeconds: 0
+      },
+      {
+        at: 0.05,
+        pickup: { x: 0, y: 0 },
+        destination: { x: 1, y: 0 },
+        priority: 1,
+        pickupWaitSeconds: 0,
+        dropoffServiceSeconds: 0
+      }
+    ]
+  });
+
+  advanceSimulation(state, 100);
+
+  assert.equal(state.requests[0].assigned, 1);
+  assert.equal(state.requests[1].assigned, 0);
 });
 
 test('first available dispatches to the first idle courier while nearest uses distance', () => {
