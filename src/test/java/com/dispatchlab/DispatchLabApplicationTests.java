@@ -14,6 +14,9 @@ import com.dispatchlab.api.simulation.SimulationJob;
 import java.time.Instant;
 
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -506,5 +509,44 @@ class DispatchLabApplicationTests {
         mockMvc.perform(get("/api/v1/simulation-jobs/{id}", UUID.fromString(id)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("QUEUED"));
+    }
+
+    @Test
+    void concurrentSamePayloadIdempotencyCreatesOneJob() throws Exception {
+        String payload = """
+            {
+              "seed": 424242,
+              "durationSeconds": 180,
+              "courierCount": 6,
+              "grid": {"columns": 15, "rows": 6},
+              "depots": [{"x": 1, "y": 1}],
+              "demandDelay": 34,
+              "algorithms": ["independent"],
+              "stepMilliseconds": 2000
+            }
+            """;
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> first = executor.submit(() -> mockMvc.perform(post("/api/v1/simulation-jobs")
+                    .header("Idempotency-Key", "concurrent-idempotency-test")
+                    .contentType("application/json")
+                    .content(payload))
+                .andReturn().getResponse().getStatus());
+            Future<Integer> second = executor.submit(() -> mockMvc.perform(post("/api/v1/simulation-jobs")
+                    .header("Idempotency-Key", "concurrent-idempotency-test")
+                    .contentType("application/json")
+                    .content(payload))
+                .andReturn().getResponse().getStatus());
+
+            assertEquals(202, first.get());
+            assertEquals(202, second.get());
+            assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM simulation_jobs WHERE idempotency_key = ?",
+                Integer.class,
+                "concurrent-idempotency-test"
+            ));
+        } finally {
+            executor.shutdownNow();
+        }
     }
 }

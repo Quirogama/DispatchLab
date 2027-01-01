@@ -63,7 +63,7 @@ public class SimulationWorker {
         this.objectMapper = objectMapper;
         this.completedJobs = meterRegistry.counter("dispatchlab.jobs.completed");
         this.failedJobs = meterRegistry.counter("dispatchlab.jobs.failed");
-        this.workerId = InetAddress.getLocalHost().getHostName();
+        this.workerId = InetAddress.getLocalHost().getHostName() + "-" + UUID.randomUUID();
         this.timeoutSeconds = timeoutSeconds;
         this.maxAttempts = maxAttempts;
         this.rabbitTemplate = rabbitTemplate;
@@ -166,17 +166,21 @@ public class SimulationWorker {
 
         if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
             process.destroyForcibly();
+            process.waitFor(5, TimeUnit.SECONDS);
             throw new IllegalStateException("Simulation exceeded the " + timeoutSeconds + "-second timeout");
         }
-        if (process.exitValue() != 0) {
-            String error = new String(process.getErrorStream().readAllBytes());
-            throw new IllegalStateException("Simulation worker failed: " + error);
-        }
+        try (var errorStream = process.getErrorStream();
+             var outputStream = process.getInputStream()) {
+            if (process.exitValue() != 0) {
+                String error = new String(errorStream.readAllBytes());
+                throw new IllegalStateException("Simulation worker failed: " + error);
+            }
 
-        return objectMapper.readValue(
-            process.getInputStream(),
-            new TypeReference<List<ExperimentResultRequest>>() {}
-        );
+            return objectMapper.readValue(
+                outputStream,
+                new TypeReference<List<ExperimentResultRequest>>() {}
+            );
+        }
     }
 
     private String truncate(String message) {
