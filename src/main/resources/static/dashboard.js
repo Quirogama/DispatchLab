@@ -1,4 +1,4 @@
-import { t } from './i18n.js?v=20261231-8';
+import { t } from './i18n.js?v=20270101-18';
 import {
     availableDashboardViews,
     findDashboardResult,
@@ -87,25 +87,26 @@ function renderIndividual(snapshot, result) {
 function renderCollective(snapshot) {
     const results = snapshot.results;
     document.querySelector('#collectiveTitle').innerHTML = `${escapeHtml(t('Compare strategies'))} ${metricHelp(t('Compare strategies'), t('Each strategy uses the same scenario and orders, so results are comparable.'))}`;
-    document.querySelector('.chart-note').textContent = t('Bars show on-time SLA (30 min)');
+    document.querySelector('.chart-note').textContent = t('Bars show deliveries completed within 30 minutes.');
     document.querySelector('#collectiveResults').innerHTML = results.map((result, index) => {
         const serviceLevel = Math.max(0, Math.min(result.serviceLevel, 100));
         return `
             <article class="collective-row">
                 <div class="collective-strategy">
                     <span class="strategy-dot strategy-dot-${index % tones.length}"></span>
-                    <strong>${escapeHtml(labelFor(result.algorithm))}</strong>
+                    <button class="collective-strategy-link" type="button" data-result-algorithm="${escapeHtml(result.algorithm)}">
+                        <strong>${escapeHtml(labelFor(result.algorithm))}</strong>
+                    </button>
                 </div>
                 <div class="collective-deliveries">
                     <div><strong>${result.delivered}</strong><span>${t('Delivered').toLowerCase()} ${metricHelp(t('Delivered'), t('Total completed deliveries.'))}</span></div>
                     <div><strong>${result.missedSla}</strong><span>${t('Missed SLA')} ${metricHelp(t('Missed SLA'), t('Late deliveries plus orders still waiting past 30 minutes.'))}</span></div>
-                    <div><strong>${metric(serviceLevel)}%</strong><span>SLA ${metricHelp('SLA', t('Percent of eligible orders delivered within 30 minutes.'))}</span></div>
+                    <div><strong>${metric(serviceLevel)}%</strong><span>SLA ${metricHelp('SLA', t('Delivery target: 30 minutes or less. This shows how many orders meet it.'))}</span></div>
                     <div><strong>${metric(result.p95DeliveryTime / 60, 1)}m</strong><span>P95 ${metricHelp('P95', t('95% of completed deliveries took this long or less.'))}</span></div>
                 </div>
                 <div class="collective-bar" role="img" aria-label="${escapeHtml(t('On-time'))}: ${metric(serviceLevel)}%">
                     <span class="collective-bar-fill collective-bar-fill-${index % tones.length}" style="width:${serviceLevel}%"></span>
                 </div>
-                <button class="secondary-action collective-detail-button" type="button" data-result-algorithm="${escapeHtml(result.algorithm)}">${t('View details')}</button>
             </article>
         `;
     }).join('');
@@ -175,15 +176,34 @@ document.querySelector('#collectiveResults').addEventListener('click', event => 
     selectedAlgorithm = button.dataset.resultAlgorithm;
     setView('individual');
 });
+
+function csvCell(value) {
+    return `"${String(value).replaceAll('"', '""')}"`;
+}
+
+function downloadDashboardCsv(snapshot) {
+    const header = 'algorithm,cityLayout,seed,couriers,delivered,waiting,pending,assigned,averageDistanceKm,plannedAverageDistanceKm,averagePickupTimeSeconds,p95DeliveryTimeSeconds,serviceLevel,missedSla,slaEligibleOrders,utilization,fleetThroughput,rating';
+    const rows = snapshot.results.map(result => [
+        result.algorithm, result.cityLayout, result.seed, result.couriers, result.delivered, result.waiting,
+        result.pending, result.assigned, result.averageDistance.toFixed(2),
+        result.plannedAverageDistance.toFixed(2), result.averagePickupTime.toFixed(2),
+        result.p95DeliveryTime.toFixed(2), result.serviceLevel.toFixed(2),
+        result.missedSla, result.slaEligibleOrders, result.utilization.toFixed(2),
+        result.fleetThroughput.toFixed(2), result.rating.toFixed(2)
+    ].map(csvCell).join(','));
+    const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.href = url;
+    link.download = `dispatchlab-experiment-${snapshot.seed}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 document.querySelector('#exportDashboardButton').addEventListener('click', () => {
     const snapshot = readSnapshot();
     if (!snapshot.results.length) return;
-    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `dispatchlab-analysis-${snapshot.seed}.json`;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadDashboardCsv(snapshot);
 });
 
 currentView = readSnapshot().mode === 'collective' ? 'collective' : 'individual';

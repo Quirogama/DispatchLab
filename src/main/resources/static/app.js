@@ -6,7 +6,7 @@ import {
     toNodeKey
 } from './dispatch-logic.js?v=20270101-1';
 import { calculateMetrics, summarizeRun } from './metrics.js?v=20261230-1';
-import { t } from './i18n.js?v=20270101-6';
+import { t } from './i18n.js?v=20270101-18';
 import {
     addSimulationRequest,
     advanceSimulation,
