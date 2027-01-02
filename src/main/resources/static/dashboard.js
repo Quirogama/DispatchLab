@@ -1,4 +1,4 @@
-import { t } from './i18n.js?v=20261231-7';
+import { t } from './i18n.js?v=20261231-8';
 import {
     availableDashboardViews,
     findDashboardResult,
@@ -32,6 +32,10 @@ function labelFor(algorithm) {
     if (key.includes('traffic')) return t(labels.traffic);
     if (key.includes('first available')) return t(labels.first_available);
     return t(labels[algorithm] || algorithm);
+}
+
+function metricHelp(label, description) {
+    return `<button class="metric-help" type="button" aria-label="${escapeHtml(`${label}: ${description}`)}" data-tooltip="${escapeHtml(description)}">?</button>`;
 }
 
 function escapeHtml(value) {
@@ -82,6 +86,7 @@ function renderIndividual(snapshot, result) {
 
 function renderCollective(snapshot) {
     const results = snapshot.results;
+    document.querySelector('#collectiveTitle').innerHTML = `${escapeHtml(t('Compare strategies'))} ${metricHelp(t('Compare strategies'), t('Each strategy uses the same scenario and orders, so results are comparable.'))}`;
     document.querySelector('.chart-note').textContent = t('Bars show on-time SLA (30 min)');
     document.querySelector('#collectiveResults').innerHTML = results.map((result, index) => {
         const serviceLevel = Math.max(0, Math.min(result.serviceLevel, 100));
@@ -92,10 +97,10 @@ function renderCollective(snapshot) {
                     <strong>${escapeHtml(labelFor(result.algorithm))}</strong>
                 </div>
                 <div class="collective-deliveries">
-                    <div><strong>${result.delivered}</strong><span>${t('Delivered').toLowerCase()}</span></div>
-                    <div><strong>${result.missedSla}</strong><span>${t('Missed SLA')}</span></div>
-                    <div><strong>${metric(serviceLevel)}%</strong><span>SLA</span></div>
-                    <div><strong>${metric(result.p95DeliveryTime / 60, 1)}m</strong><span>P95</span></div>
+                    <div><strong>${result.delivered}</strong><span>${t('Delivered').toLowerCase()} ${metricHelp(t('Delivered'), t('Total completed deliveries.'))}</span></div>
+                    <div><strong>${result.missedSla}</strong><span>${t('Missed SLA')} ${metricHelp(t('Missed SLA'), t('Late deliveries plus orders still waiting past 30 minutes.'))}</span></div>
+                    <div><strong>${metric(serviceLevel)}%</strong><span>SLA ${metricHelp('SLA', t('Percent of eligible orders delivered within 30 minutes.'))}</span></div>
+                    <div><strong>${metric(result.p95DeliveryTime / 60, 1)}m</strong><span>P95 ${metricHelp('P95', t('95% of completed deliveries took this long or less.'))}</span></div>
                 </div>
                 <div class="collective-bar" role="img" aria-label="${escapeHtml(t('On-time'))}: ${metric(serviceLevel)}%">
                     <span class="collective-bar-fill collective-bar-fill-${index % tones.length}" style="width:${serviceLevel}%"></span>

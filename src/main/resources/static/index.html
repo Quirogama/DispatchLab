@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DispatchLab | Urban Dispatch Lab</title>
-    <link rel="stylesheet" href="/styles.css?v=20261118-8">
+    <link rel="stylesheet" href="/styles.css?v=20270101-17">
 </head>
 <body class="overview-page">
     <main class="overview-shell">
@@ -17,7 +17,6 @@
             </nav>
             <div class="ui-preferences" aria-label="Interface preferences">
                 <span>LANG</span><button type="button" data-language="en">EN</button><button type="button" data-language="es">ES</button>
-                <span>THEME</span><button type="button" data-theme="dark">DARK</button><button type="button" data-theme="light">LIGHT</button>
             </div>
         </header>
         <section class="overview-hero">
@@ -33,8 +32,6 @@
                     <div class="mini-map">
                         <div class="city-surface">
                             <div class="grid-lines"></div>
-                            <span class="mini-node node-a"></span><span class="mini-node node-b"></span><span class="mini-node node-c"></span><span class="mini-node node-d"></span><span class="mini-node node-e"></span><span class="mini-node node-f"></span>
-                            <span class="mini-node node-g"></span><span class="mini-node node-h"></span><span class="mini-node node-i"></span><span class="mini-node node-j"></span><span class="mini-node node-k"></span><span class="mini-node node-l"></span>
                             <span class="mini-order order-a"></span><span class="mini-order order-b"></span>
                             <span class="mini-courier courier-a"></span><span class="mini-courier courier-b"></span>
                             <div class="mini-toast toast-a">ORDER 024 <b>URGENT</b></div>
@@ -44,38 +41,45 @@
                     <div class="mini-caption"><span><i class="pulse-dot"></i> routing in progress</span><span>4 couriers / 12 orders</span></div>
                 </div>
                 <div class="hero-copy">
-                    <p class="hero-lede">Change demand, traffic, and fleet size. Run the same delivery orders through four strategies and see which one keeps the city moving.</p>
+                    <p class="hero-lede" data-i18n="Four strategies face the same rush of orders. Which one delivers more and leaves fewer people waiting?">Four strategies face the same rush of orders. Which one delivers more and leaves fewer people waiting?</p>
                     <a class="launch-button" href="/simulator.html"><span>+</span> Try the simulator <b>↗</b></a>
                     <p class="hero-note"><span class="live-dot"></span> Simulation ready <span class="note-divider">/</span> No sign-up required</p>
                 </div>
             </div>
         </section>
+        <section class="dispatch-intro" aria-labelledby="dispatchIntroTitle">
+            <div>
+                <p class="eyebrow" data-i18n="THE BASICS">THE BASICS</p>
+                <h2 id="dispatchIntroTitle" data-i18n="What is dispatch?">What is dispatch?</h2>
+            </div>
+            <p data-i18n="Dispatch is how an app chooses which courier delivers each order.">Dispatch is how an app chooses which courier delivers each order.</p>
+        </section>
         <section class="story-band" aria-label="The dispatch problem">
             <div class="problem-copy">
                 <p class="eyebrow problem-kicker" data-i18n="THE PROBLEM">THE PROBLEM</p>
                 <h2 data-i18n="The closest courier is not always the fastest.">The closest courier is not always the fastest.</h2>
-                <p data-i18n="A delivery app looks simple when you open it, but every new order creates choices: who should go, which route to take and what happens to everyone still waiting.">A delivery app looks simple when you open it, but every new order creates choices: who should go, which route to take and what happens to everyone still waiting.</p>
+                <p data-i18n="Each courier can only take one delivery at a time. A slow match can leave other orders waiting.">Each courier can only take one delivery at a time. A slow match can leave other orders waiting.</p>
             </div>
             <div class="problem-flow" aria-label="How one dispatch decision affects a city">
                 <article>
                     <span>01</span>
                     <div>
                         <strong data-i18n="A request arrives">A request arrives</strong>
-                        <p data-i18n="The city has an address to visit, limited couriers and different levels of urgency.">The city has an address to visit, limited couriers and different levels of urgency.</p>
+                        <p data-i18n="Every order has a destination and a deadline.">Every order has a destination and a deadline.</p>
                     </div>
                 </article>
                 <article>
                     <span>02</span>
                     <div>
                         <strong data-i18n="The system chooses">The system chooses</strong>
-                        <p data-i18n="It weighs distance, traffic, workload and available time—not only who is nearest.">It weighs distance, traffic, workload and available time—not only who is nearest.</p>
+                        <p data-i18n="The app chooses a courier—not always the closest one.">The app chooses a courier—not always the closest one.</p>
                     </div>
                 </article>
                 <article>
                     <span>03</span>
                     <div>
                         <strong data-i18n="Everyone feels the result">Everyone feels the result</strong>
-                        <p data-i18n="The decision changes waiting time, fleet capacity and whether future orders can be served quickly.">The decision changes waiting time, fleet capacity and whether future orders can be served quickly.</p>
+                        <p data-i18n="That choice affects who waits and how many more orders couriers can handle.">That choice affects who waits and how many more orders couriers can handle.</p>
                     </div>
                 </article>
             </div>
@@ -83,10 +87,10 @@
         <section class="overview-explanation" id="about">
             <div class="explanation-lead">
                 <p class="eyebrow">THE EXPERIMENT</p>
-                <h2 data-i18n="One city.">One city.<br><span data-i18n="Four ways to move it.">Four ways to move it.</span></h2>
+                <h2 data-i18n="Which strategy delivers fastest?">Which strategy delivers fastest?</h2>
             </div>
             <div class="explanation-body">
-                <p data-i18n="DispatchLab gives the same city the same deliveries and tests a different dispatch rule each time. That makes it easier to see who delivers more, waits less and uses the fleet better.">DispatchLab gives the same city the same deliveries and tests a different dispatch rule each time. That makes it easier to see who delivers more, waits less and uses the fleet better.</p>
+                <p data-i18n="All four strategies get the same orders. The only difference is how each one chooses a courier.">All four strategies get the same orders. The only difference is how each one chooses a courier.</p>
                 <div class="dispatch-flow" aria-label="From a request to a city-wide result">
                     <article>
                         <span class="flow-number">01</span>
@@ -113,42 +117,36 @@
                         <span class="flow-number">04</span>
                         <div class="flow-symbol flow-outcome" aria-hidden="true"></div>
                         <strong data-i18n="Outcome">Outcome</strong>
-                        <small data-i18n="The city feels the result.">The city feels the result.</small>
+                        <small data-i18n="On time, late, or still waiting.">On time, late, or still waiting.</small>
                     </article>
                 </div>
             </div>
         </section>
-        <section class="capabilities-section" id="capabilities">
+        <section class="capabilities-section" id="capabilities" aria-labelledby="measuresTitle">
             <div class="capabilities-heading">
-                <p class="eyebrow">THE FIELD NOTES</p>
-                <h2>What makes a<br>dispatch <em>better?</em></h2>
+                <p class="eyebrow" data-i18n="WHAT WE MEASURE">WHAT WE MEASURE</p>
+                <h2 id="measuresTitle" data-i18n="What counts as a good result?">What counts as a good result?</h2>
             </div>
             <div class="capabilities-grid">
                 <article class="capability-card">
-                    <span class="capability-index">A / WHEN DEMAND RISES</span>
-                    <span class="card-signal signal-demand"><i></i><i></i><i></i><i></i><i></i></span>
-                    <h3>Who moves next?</h3>
-                    <p>See how the system responds as demand rises.</p>
-                    <div class="capability-foot"><span>DEMAND SIGNAL</span><b>↗</b></div>
-                </article>
-                <article class="capability-card capability-card-accent">
-                    <span class="capability-index">B / WHEN RULES CHANGE</span>
-                    <span class="card-signal signal-logic"><i></i><i></i><i></i><i></i><i></i></span>
-                    <h3>What counts as best?</h3>
-                    <p>Balance distance, urgency, workload, and traffic.</p>
-                    <div class="capability-foot"><span>RULE COMPARISON</span><b>↗</b></div>
+                    <span class="capability-index">01</span>
+                    <h3 data-i18n="Orders completed">Orders completed</h3>
+                    <p data-i18n="How many orders each strategy delivers.">How many orders each strategy delivers.</p>
                 </article>
                 <article class="capability-card">
-                    <span class="capability-index">C / WHEN PRESSURE BUILDS</span>
-                    <span class="card-signal signal-pressure"><i></i><i></i><i></i><i></i><i></i></span>
-                    <h3>What improves over time?</h3>
-                    <p>Track wait time, on-time delivery, and fleet utilization.</p>
-                    <div class="capability-foot"><span>OUTCOME TRACE</span><b>↗</b></div>
+                    <span class="capability-index">02</span>
+                    <h3 data-i18n="Orders still waiting">Orders still waiting</h3>
+                    <p data-i18n="How many remain undelivered when the run ends.">How many remain undelivered when the run ends.</p>
+                </article>
+                <article class="capability-card">
+                    <span class="capability-index">03</span>
+                    <h3 data-i18n="On-time deliveries">On-time deliveries</h3>
+                    <p data-i18n="Orders delivered before their deadline.">Orders delivered before their deadline.</p>
                 </article>
             </div>
         </section>
-        <footer class="overview-footer"><span>Interactive dispatch simulation</span><span>Built for curious operators <b>↗</b></span></footer>
+        <footer class="overview-footer"><span>Interactive dispatch simulation</span></footer>
     </main>
-    <script type="module" src="/i18n.js?v=20261118-4"></script>
+    <script type="module" src="/i18n.js?v=20270101-17"></script>
 </body>
 </html>

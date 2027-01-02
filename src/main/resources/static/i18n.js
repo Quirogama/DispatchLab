@@ -11,18 +11,20 @@ const translations = {
         'couriers.': 'couriers.',
         'What should the city decide first?': 'What should the city decide first?',
         'ONE REQUEST CHANGES THE WHOLE NETWORK': 'ONE REQUEST CHANGES THE WHOLE NETWORK',
+        'THE BASICS': 'THE BASICS',
+        'What is dispatch?': 'What is dispatch?',
+        'Dispatch is how an app chooses which courier delivers each order.': 'Dispatch is how an app chooses which courier delivers each order.',
         'The closest courier is not always the fastest.': 'The closest courier is not always the fastest.',
-        'A delivery app looks simple when you open it, but every new order creates choices: who should go, which route to take and what happens to everyone still waiting.': 'A delivery app looks simple when you open it, but every new order creates choices: who should go, which route to take and what happens to everyone still waiting.',
+        'Each courier can only take one delivery at a time. A slow match can leave other orders waiting.': 'Each courier can only take one delivery at a time. A slow match can leave other orders waiting.',
         'A request arrives': 'A request arrives',
-        'The city has an address to visit, limited couriers and different levels of urgency.': 'The city has an address to visit, limited couriers and different levels of urgency.',
+        'Every order has a destination and a deadline.': 'Every order has a destination and a deadline.',
         'The system chooses': 'The system chooses',
-        'It weighs distance, traffic, workload and available time—not only who is nearest.': 'It weighs distance, traffic, workload and available time—not only who is nearest.',
+        'The app chooses a courier—not always the closest one.': 'The app chooses a courier—not always the closest one.',
         'Everyone feels the result': 'Everyone feels the result',
-        'The decision changes waiting time, fleet capacity and whether future orders can be served quickly.': 'The decision changes waiting time, fleet capacity and whether future orders can be served quickly.',
-        'DispatchLab gives the same city the same deliveries and tests a different dispatch rule each time. That makes it easier to see who delivers more, waits less and uses the fleet better.': 'DispatchLab gives the same city the same deliveries and tests a different dispatch rule each time. That makes it easier to see who delivers more, waits less and uses the fleet better.',
-        'One city.': 'One city.',
+        'That choice affects who waits and how many more orders couriers can handle.': 'That choice affects who waits and how many more orders couriers can handle.',
+        'All four strategies get the same orders. The only difference is how each one chooses a courier.': 'All four strategies get the same orders. The only difference is how each one chooses a courier.',
+        'Which strategy delivers fastest?': 'Which strategy delivers fastest?',
         'Four strategies.': 'Four strategies.',
-        'Four ways to move it.': 'Four ways to move it.',
         'Request': 'Request',
         'An order enters the city.': 'An order enters the city.',
         'Assignment': 'Assignment',
@@ -30,11 +32,12 @@ const translations = {
         'Traffic': 'Traffic',
         'The route is tested.': 'The route is tested.',
         'Outcome': 'Outcome',
-        'The city feels the result.': 'The city feels the result.',
+        'On time, late, or still waiting.': 'On time, late, or still waiting.',
         'Too many orders.': 'Too many orders.',
         'Too few couriers.': 'Too few couriers.',
         'What should the city decide first?': 'What should the city decide first?',
         'Explore the dispatch logic behind city apps like Uber and DiDi. See how a changing city affects the way people, orders, and couriers move.': 'Explore the dispatch logic behind city apps like Uber and DiDi. See how a changing city affects the way people, orders, and couriers move.',
+        'Four strategies face the same rush of orders. Which one delivers more and leaves fewer people waiting?': 'Four strategies face the same rush of orders. Which one delivers more and leaves fewer people waiting?',
         'Try the simulator': 'Try the simulator',
         'Simulation ready': 'Simulation ready',
         'No sign-up required': 'No sign-up required',
@@ -137,7 +140,6 @@ const translations = {
         'orders delivered': 'orders delivered',
         'Compare every strategy': 'Compare every strategy',
         'What this run tells us': 'What this run tells us',
-        'theme': 'Theme',
         'language': 'Language',
         'Dark': 'Dark',
         'Light': 'Light',
@@ -224,24 +226,15 @@ const translations = {
         ,'Watch four strategies assign couriers.': 'Watch four strategies assign couriers.'
         ,'Compare results': 'Compare results'
         ,'See which trade-offs keep the city moving.': 'See which trade-offs keep the city moving.'
-        ,'THE FIELD NOTES': 'THE FIELD NOTES'
-        ,'What makes a': 'What makes a'
-        ,'dispatch': 'dispatch'
-        ,'better?': 'better?'
-        ,'A / WHEN DEMAND RISES': 'A / WHEN DEMAND RISES'
-        ,'Who moves next?': 'Who moves next?'
-        ,'See how the system responds as demand rises.': 'See how the system responds as demand rises.'
-        ,'DEMAND SIGNAL': 'DEMAND SIGNAL'
-        ,'B / WHEN RULES CHANGE': 'B / WHEN RULES CHANGE'
-        ,'What counts as best?': 'What counts as best?'
-        ,'Balance distance, urgency, workload, and traffic.': 'Balance distance, urgency, workload, and traffic.'
-        ,'RULE COMPARISON': 'RULE COMPARISON'
-        ,'C / WHEN PRESSURE BUILDS': 'C / WHEN PRESSURE BUILDS'
-        ,'What improves over time?': 'What improves over time?'
-        ,'Track wait time, on-time delivery, and fleet utilization.': 'Track wait time, on-time delivery, and fleet utilization.'
-        ,'OUTCOME TRACE': 'OUTCOME TRACE'
+        ,'WHAT WE MEASURE': 'WHAT WE MEASURE'
+        ,'What counts as a good result?': 'What counts as a good result?'
+        ,'Orders completed': 'Orders completed'
+        ,'How many orders each strategy delivers.': 'How many orders each strategy delivers.'
+        ,'Orders still waiting': 'Orders still waiting'
+        ,'How many remain undelivered when the run ends.': 'How many remain undelivered when the run ends.'
+        ,'On-time deliveries': 'On-time deliveries'
+        ,'Orders delivered before their deadline.': 'Orders delivered before their deadline.'
         ,'Interactive dispatch simulation': 'Interactive dispatch simulation'
-        ,'Built for curious operators': 'Built for curious operators'
         ,'FIELD STUDY 01 / LIVE DISPATCH': 'FIELD STUDY 01 / LIVE DISPATCH'
         ,'LIVE NETWORK': 'LIVE NETWORK'
         ,'NETWORK ACTIVE': 'NETWORK ACTIVE'
@@ -270,6 +263,11 @@ const translations = {
         ,'Selected run metrics': 'Selected run metrics'
         ,'SAME SCENARIO': 'SAME SCENARIO'
         ,'Compare strategies': 'Compare strategies'
+        ,'Each strategy uses the same scenario and orders, so results are comparable.': 'Each strategy uses the same scenario and orders, so results are comparable.'
+        ,'Total completed deliveries.': 'Total completed deliveries.'
+        ,'Late deliveries plus orders still waiting past 30 minutes.': 'Late deliveries plus orders still waiting past 30 minutes.'
+        ,'Percent of eligible orders delivered within 30 minutes.': 'Percent of eligible orders delivered within 30 minutes.'
+        ,'95% of completed deliveries took this long or less.': '95% of completed deliveries took this long or less.'
         ,'Same seed and workload': 'Same seed and workload'
         ,'Bars show on-time SLA (30 min)': 'Bars show on-time SLA (30 min)'
         ,'Delivered': 'Delivered'
@@ -316,18 +314,20 @@ const translations = {
         'couriers.': 'repartidores.',
         'What should the city decide first?': '¿Qué debería decidir primero la ciudad?',
         'ONE REQUEST CHANGES THE WHOLE NETWORK': 'UN SOLO PEDIDO CAMBIA TODA LA RED',
+        'THE BASICS': 'LO BÁSICO',
+        'What is dispatch?': '¿Qué es el despacho?',
+        'Dispatch is how an app chooses which courier delivers each order.': 'El despacho es cómo una app elige qué repartidor entrega cada pedido.',
         'The closest courier is not always the fastest.': 'El repartidor más cercano no siempre es el más rápido.',
-        'A delivery app looks simple when you open it, but every new order creates choices: who should go, which route to take and what happens to everyone still waiting.': 'Una app de entregas parece sencilla desde fuera, pero cada pedido nuevo obliga a decidir quién debe ir, qué ruta tomar y qué pasará con todos los que siguen esperando.',
+        'Each courier can only take one delivery at a time. A slow match can leave other orders waiting.': 'Cada repartidor solo puede llevar un pedido a la vez. Una asignación lenta puede dejar otros pedidos esperando.',
         'A request arrives': 'Llega una solicitud',
-        'The city has an address to visit, limited couriers and different levels of urgency.': 'La ciudad tiene una dirección que atender, repartidores limitados y pedidos con distinta urgencia.',
+        'Every order has a destination and a deadline.': 'Cada pedido tiene un destino y un plazo.',
         'The system chooses': 'El sistema decide',
-        'It weighs distance, traffic, workload and available time—not only who is nearest.': 'Pondera distancia, tráfico, carga de trabajo y tiempo disponible, no solo quién está más cerca.',
+        'The app chooses a courier—not always the closest one.': 'La app elige un repartidor, que no siempre es el más cercano.',
         'Everyone feels the result': 'Todos sienten el resultado',
-        'The decision changes waiting time, fleet capacity and whether future orders can be served quickly.': 'La decisión cambia el tiempo de espera, la capacidad de la flota y la rapidez con que podrán atenderse futuros pedidos.',
-        'DispatchLab gives the same city the same deliveries and tests a different dispatch rule each time. That makes it easier to see who delivers more, waits less and uses the fleet better.': 'DispatchLab somete a la misma ciudad y a los mismos pedidos a una regla de despacho distinta en cada prueba. Así es más fácil ver quién entrega más, hace esperar menos y usa mejor la flota.',
-        'One city.': 'Una ciudad.',
+        'That choice affects who waits and how many more orders couriers can handle.': 'Esa decisión afecta quién espera y cuántos pedidos más puede atender la flota.',
+        'All four strategies get the same orders. The only difference is how each one chooses a courier.': 'Las cuatro estrategias reciben los mismos pedidos. Lo único que cambia es cómo cada una elige al repartidor.',
+        'Which strategy delivers fastest?': '¿Qué estrategia entrega más rápido?',
         'Four strategies.': 'Cuatro estrategias.',
-        'Four ways to move it.': 'Cuatro formas de moverla.',
         'Request': 'Pedido',
         'An order enters the city.': 'Un pedido entra a la ciudad.',
         'Assignment': 'Asignación',
@@ -335,11 +335,12 @@ const translations = {
         'Traffic': 'Tráfico',
         'The route is tested.': 'Se prueba la ruta.',
         'Outcome': 'Resultado',
-        'The city feels the result.': 'La ciudad siente el resultado.',
+        'On time, late, or still waiting.': 'A tiempo, con retraso o sin entregar.',
         'Too many orders.': 'Demasiados pedidos.',
         'Too few couriers.': 'Muy pocos repartidores.',
         'What should the city decide first?': '¿Qué debería decidir primero la ciudad?',
         'Explore the dispatch logic behind city apps like Uber and DiDi. See how a changing city affects the way people, orders, and couriers move.': 'Explora la lógica de despacho detrás de apps urbanas como Uber y DiDi. Observa cómo una ciudad cambiante afecta el movimiento de personas, pedidos y repartidores.',
+        'Four strategies face the same rush of orders. Which one delivers more and leaves fewer people waiting?': 'Cuatro estrategias reciben los mismos pedidos. ¿Cuál entrega más y deja a menos personas esperando?',
         'Try the simulator': 'Probar el simulador',
         'Simulation ready': 'Simulación lista',
         'No sign-up required': 'Sin registro',
@@ -439,7 +440,6 @@ const translations = {
         'orders delivered': 'pedidos entregados',
         'Compare every strategy': 'Comparar cada estrategia',
         'What this run tells us': 'Qué nos dice esta ejecución',
-        'theme': 'Tema',
         'language': 'Idioma',
         'Dark': 'Oscuro',
         'Light': 'Claro',
@@ -526,24 +526,15 @@ const translations = {
         ,'Watch four strategies assign couriers.': 'Observa cómo cuatro estrategias asignan repartidores.'
         ,'Compare results': 'Compara resultados'
         ,'See which trade-offs keep the city moving.': 'Descubre qué compromisos mantienen la ciudad en movimiento.'
-        ,'THE FIELD NOTES': 'NOTAS DE CAMPO'
-        ,'What makes a': '¿Qué hace que un'
-        ,'dispatch': 'despacho'
-        ,'better?': 'sea mejor?'
-        ,'A / WHEN DEMAND RISES': 'A / CUANDO SUBE LA DEMANDA'
-        ,'Who moves next?': '¿Quién se mueve después?'
-        ,'See how the system responds as demand rises.': 'Observa cómo responde el sistema cuando sube la demanda.'
-        ,'DEMAND SIGNAL': 'SEÑAL DE DEMANDA'
-        ,'B / WHEN RULES CHANGE': 'B / CUANDO CAMBIAN LAS REGLAS'
-        ,'What counts as best?': '¿Qué significa ser el mejor?'
-        ,'Balance distance, urgency, workload, and traffic.': 'Equilibra distancia, urgencia, carga de trabajo y tráfico.'
-        ,'RULE COMPARISON': 'COMPARACIÓN DE REGLAS'
-        ,'C / WHEN PRESSURE BUILDS': 'C / CUANDO AUMENTA LA PRESIÓN'
-        ,'What improves over time?': '¿Qué mejora con el tiempo?'
-        ,'Track wait time, on-time delivery, and fleet utilization.': 'Sigue la espera, las entregas a tiempo y el uso de la flota.'
-        ,'OUTCOME TRACE': 'TRAZA DEL RESULTADO'
+        ,'WHAT WE MEASURE': 'QUÉ MEDIMOS'
+        ,'What counts as a good result?': '¿Qué cuenta como un buen resultado?'
+        ,'Orders completed': 'Pedidos entregados'
+        ,'How many orders each strategy delivers.': 'Cuántos pedidos entrega cada estrategia.'
+        ,'Orders still waiting': 'Pedidos que siguen esperando'
+        ,'How many remain undelivered when the run ends.': 'Cuántos siguen sin entregarse al terminar la simulación.'
+        ,'On-time deliveries': 'Pedidos entregados a tiempo'
+        ,'Orders delivered before their deadline.': 'Pedidos entregados antes del plazo.'
         ,'Interactive dispatch simulation': 'Simulación interactiva de despacho'
-        ,'Built for curious operators': 'Creado para operadores curiosos'
         ,'FIELD STUDY 01 / LIVE DISPATCH': 'ESTUDIO DE CAMPO 01 / DESPACHO EN VIVO'
         ,'LIVE NETWORK': 'RED EN VIVO'
         ,'NETWORK ACTIVE': 'RED ACTIVA'
@@ -572,6 +563,11 @@ const translations = {
         ,'Selected run metrics': 'Métricas de la ejecución seleccionada'
         ,'SAME SCENARIO': 'MISMO ESCENARIO'
         ,'Compare strategies': 'Comparar estrategias'
+        ,'Each strategy uses the same scenario and orders, so results are comparable.': 'Cada estrategia usa el mismo escenario y los mismos pedidos para que los resultados sean comparables.'
+        ,'Total completed deliveries.': 'Total de pedidos entregados.'
+        ,'Late deliveries plus orders still waiting past 30 minutes.': 'Entregas tardías y pedidos que llevan más de 30 minutos esperando.'
+        ,'Percent of eligible orders delivered within 30 minutes.': 'Porcentaje de pedidos incluidos en el SLA entregados en menos de 30 minutos.'
+        ,'95% of completed deliveries took this long or less.': 'El 95 % de las entregas completadas tardó este tiempo o menos.'
         ,'Same seed and workload': 'Misma semilla y carga'
         ,'Bars show on-time SLA (30 min)': 'Las barras muestran entregas a tiempo según el SLA de 30 min'
         ,'Delivered': 'Entregados'
@@ -614,7 +610,6 @@ const translations = {
 };
 
 const languageKey = 'dispatchlab.language';
-const themeKey = 'dispatchlab.theme';
 let currentLanguage = localStorage.getItem(languageKey) || 'en';
 
 export function t(value) {
@@ -648,10 +643,6 @@ function updateControls() {
     document.querySelectorAll('[data-language]').forEach(button => {
         button.classList.toggle('active', button.dataset.language === currentLanguage);
     });
-    const theme = document.documentElement.dataset.theme || 'dark';
-    document.querySelectorAll('[data-theme]').forEach(button => {
-        button.classList.toggle('active', button.dataset.theme === theme);
-    });
 }
 
 export function applyLanguage(language = currentLanguage) {
@@ -666,20 +657,9 @@ export function applyLanguage(language = currentLanguage) {
     document.dispatchEvent(new CustomEvent('dispatchlab:language', { detail: currentLanguage }));
 }
 
-export function applyTheme(theme = localStorage.getItem(themeKey) || 'dark') {
-    const selectedTheme = theme === 'light' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = selectedTheme;
-    localStorage.setItem(themeKey, selectedTheme);
-    updateControls();
-    document.dispatchEvent(new CustomEvent('dispatchlab:theme', { detail: selectedTheme }));
-}
-
 document.addEventListener('click', event => {
     const languageButton = event.target.closest('[data-language]');
-    const themeButton = event.target.closest('[data-theme]');
     if (languageButton) applyLanguage(languageButton.dataset.language);
-    if (themeButton) applyTheme(themeButton.dataset.theme);
 });
 
-applyTheme();
 applyLanguage();

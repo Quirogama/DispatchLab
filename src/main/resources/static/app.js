@@ -6,7 +6,7 @@ import {
     toNodeKey
 } from './dispatch-logic.js?v=20270101-1';
 import { calculateMetrics, summarizeRun } from './metrics.js?v=20261230-1';
-import { t } from './i18n.js?v=20270101-5';
+import { t } from './i18n.js?v=20270101-6';
 import {
     addSimulationRequest,
     advanceSimulation,
@@ -1020,7 +1020,6 @@ document.addEventListener('dispatchlab:language', () => {
 });
 updateCityLayoutNote();
 updateDemandValue();
-document.addEventListener('dispatchlab:theme', draw);
 animationFrame = requestAnimationFrame(frame);
 
 if (new URLSearchParams(window.location.search).get('from') === 'dashboard') {
