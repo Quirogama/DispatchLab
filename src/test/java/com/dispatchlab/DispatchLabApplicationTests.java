@@ -72,7 +72,7 @@ class DispatchLabApplicationTests {
         var payload = """
             {
               "seed": 90210,
-              "durationSeconds": 180,
+              "durationSeconds": 7200,
               "courierCount": 6,
               "results": [{
                 "algorithm": "First available courier",
@@ -98,6 +98,7 @@ class DispatchLabApplicationTests {
             .andExpect(status().isCreated())
             .andExpect(header().exists("Location"))
             .andExpect(jsonPath("$.id").isNotEmpty())
+            .andExpect(jsonPath("$.durationSeconds").value(7200))
             .andExpect(jsonPath("$.results.length()").value(1))
             .andReturn();
 

@@ -6,7 +6,7 @@ import {
     toNodeKey
 } from './dispatch-logic.js?v=20270101-1';
 import { calculateMetrics, summarizeRun } from './metrics.js?v=20261230-1';
-import { t } from './i18n.js?v=20270101-18';
+import { t } from './i18n.js?v=20270102-3';
 import {
     addSimulationRequest,
     advanceSimulation,
@@ -14,7 +14,7 @@ import {
     DEFAULT_DEMAND_DELAY_SECONDS,
     SIMULATION_STEP_MILLISECONDS,
     generateScenarioEvents,
-} from './simulation-engine.js?v=20270101-5';
+} from './simulation-engine.js?v=20270102-1';
 
 const canvas = document.querySelector('#board');
 const context = canvas.getContext('2d');
@@ -35,23 +35,36 @@ const resultsDialogTitle = document.querySelector('#resultsDialogTitle');
 const resultsDialogMessage = document.querySelector('#resultsDialogMessage');
 const closeResultsDialogButton = document.querySelector('#closeResultsDialogButton');
 const viewDetailedResultsButton = document.querySelector('#viewDetailedResultsButton');
+const compareDialog = document.querySelector('#compareDialog');
+const compareDialogEyebrow = document.querySelector('#compareDialogEyebrow');
+const compareDialogTitle = document.querySelector('#compareDialogTitle');
+const compareDialogMessage = document.querySelector('#compareDialogMessage');
+const compareDialogActions = document.querySelector('#compareDialogActions');
+const cancelCompareButton = document.querySelector('#cancelCompareButton');
+const continueSingleRunButton = document.querySelector('#continueSingleRunButton');
+const compareDetailedResultsButton = document.querySelector('#compareDetailedResultsButton');
+const confirmCompareButton = document.querySelector('#confirmCompareButton');
+const compareButton = document.querySelector('#compareButton');
 let showingScenarioRecommendation = false;
 const singleRunControls = [
     algorithmInput,
     cityLayoutInput,
     demandInput,
     courierInput,
-    document.querySelector('#seed'),
-    document.querySelector('#recordButton')
+    document.querySelector('#seed')
 ];
 const grid = { columns: 15, rows: 6 };
 const SIMULATION_DURATION_SECONDS = 7200;
+const SINGLE_RUN_DURATION_SECONDS = 2700;
+const SINGLE_RUN_MAX_DURATION_SECONDS = SIMULATION_DURATION_SECONDS;
 const MANHATTAN_LAYOUT = 'manhattan_midtown_bicycle';
-const SINGLE_RUN_SPEED = 120;
+const SINGLE_RUN_SPEED = 240;
 const SINGLE_RUN_STEP_MILLISECONDS = 100;
-const MANHATTAN_SINGLE_RUN_SPEED = 240;
+const MANHATTAN_SINGLE_RUN_SPEED = 480;
 const MANHATTAN_SINGLE_RUN_STEP_MILLISECONDS = 500;
 const MAX_FRAME_DELTA_MS = 50;
+const INDIVIDUAL_RUN_RETURN_KEY = 'dispatchlab.individual-run-return';
+let activeDurationSeconds = SIMULATION_DURATION_SECONDS;
 let singleRunAccumulator = 0;
 let previousCourierPositions = null;
 const syntheticCanvasRatio = 5.25 / grid.columns;
@@ -387,11 +400,12 @@ function updateMetrics() {
     const minutes = Math.floor(state.elapsed / 60).toString().padStart(2, '0');
     const seconds = Math.floor(state.elapsed % 60).toString().padStart(2, '0');
     document.querySelector('#clock').textContent = `${minutes}:${seconds}`;
-    document.querySelector('#timelineFill').style.transform = `scaleX(${Math.min(state.elapsed / SIMULATION_DURATION_SECONDS, 1)})`;
+    document.querySelector('#timelineFill').style.transform = `scaleX(${Math.min(state.elapsed / activeDurationSeconds, 1)})`;
 }
 
 function renderResults() {
     const resultsList = document.querySelector('#resultsList');
+    resultsList.classList.toggle('single-result', experimentResults.length === 1);
     reportButton.hidden = experimentResults.length === 0;
     resultsList.hidden = experimentResults.length === 0;
     if (experimentResults.length === 0) {
@@ -411,6 +425,24 @@ function showResultsDialog() {
     if (!resultsDialog.open) resultsDialog.showModal();
 }
 
+function showComparisonPrompt(recommendDetails = false) {
+    compareDialogEyebrow.textContent = t(recommendDetails ? 'KEEP EXPLORING' : 'RUN COMPARISON');
+    compareDialogTitle.textContent = t('Compare four strategies?');
+    compareDialogMessage.textContent = t(recommendDetails
+        ? 'Now that you have seen one strategy in action, compare all four with the same orders. Each strategy simulates 120 minutes at an accelerated pace.'
+        : 'This replays 120 simulated minutes four times using the same requests. The visual replay is accelerated and can be paused.');
+    compareDialogActions.classList.toggle('recommendation-actions', recommendDetails);
+    cancelCompareButton.hidden = recommendDetails;
+    continueSingleRunButton.hidden = !recommendDetails ||
+        !state?.elapsed ||
+        state.elapsed >= SINGLE_RUN_MAX_DURATION_SECONDS;
+    compareDetailedResultsButton.hidden = !recommendDetails;
+    continueSingleRunButton.textContent = t('Continue single simulation');
+    compareDetailedResultsButton.textContent = t('Detailed results');
+    confirmCompareButton.textContent = t(recommendDetails ? 'Compare four strategies' : 'Continue');
+    if (!compareDialog.open) compareDialog.showModal();
+}
+
 function summarizeForDisplay(simulationState, algorithm) {
     const result = summarizeRun(simulationState, algorithm);
     return {
@@ -420,7 +452,7 @@ function summarizeForDisplay(simulationState, algorithm) {
     };
 }
 
-function saveDashboardSnapshot(results, mode = 'individual') {
+function saveDashboardSnapshot(results, mode = 'individual', durationSeconds = activeDurationSeconds) {
     localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify({
         mode,
         savedAt: new Date().toISOString(),
@@ -428,9 +460,16 @@ function saveDashboardSnapshot(results, mode = 'individual') {
         courierCount: Number(courierInput.value),
         demand: Number(demandInput.value),
         cityLayout: cityLayoutInput.value,
-        durationSeconds: SIMULATION_DURATION_SECONDS,
+        durationSeconds,
         results
     }));
+}
+
+function updateSingleRunPreview() {
+    const result = summarizeForDisplay(state, singleRunAlgorithm);
+    experimentResults.splice(0, experimentResults.length, result);
+    saveDashboardSnapshot([result], 'individual', state.elapsed);
+    renderResults();
 }
 
 function openDashboard() {
@@ -438,6 +477,11 @@ function openDashboard() {
         statusLine.textContent = t('Run or compare a scenario before opening the dashboard.');
         return;
     }
+    const returnPrompt = experimentResults.length === 1 &&
+        state.elapsed === SINGLE_RUN_DURATION_SECONDS
+        ? 'individual-45'
+        : 'other';
+    sessionStorage.setItem(INDIVIDUAL_RUN_RETURN_KEY, returnPrompt);
     window.location.href = '/dashboard.html';
 }
 
@@ -459,11 +503,11 @@ function resultClass(result, metric, higherIsBetter) {
     return result[metric] === worst ? 'result-worst' : 'result-middle';
 }
 
-async function saveExperimentResults(results) {
+async function saveExperimentResults(results, durationSeconds = activeDurationSeconds) {
     const seed = readSeed();
     const payload = {
         seed,
-        durationSeconds: SIMULATION_DURATION_SECONDS,
+        durationSeconds,
         courierCount: Number(courierInput.value),
         results: results.map(({ fleetThroughput, missedSla, slaEligibleOrders, cityLayout, ...result }) => result)
     };
@@ -480,21 +524,6 @@ async function saveExperimentResults(results) {
     }
 
     return response.json();
-}
-
-function recordResult() {
-    const result = summarizeForDisplay(state, algorithmInput.value);
-    experimentResults.push(result);
-    saveDashboardSnapshot(experimentResults);
-    renderResults();
-    statusLine.textContent = t('Run recorded locally. Saving experiment...');
-    saveExperimentResults([result])
-        .then(saved => {
-            statusLine.textContent = `${t('Experiment')} ${saved.id.slice(0, 8)} ${t('saved.')}`;
-        })
-        .catch(error => {
-            statusLine.textContent = `${t('Run kept locally. Server save unavailable')} (${error.message}).`;
-        });
 }
 
 function wait(milliseconds) {
@@ -569,21 +598,28 @@ function finishSingleSimulation(error) {
     }
 
     const result = summarizeForDisplay(state, singleRunAlgorithm);
-    experimentResults.push(result);
-    saveDashboardSnapshot([result]);
+    experimentResults.splice(0, experimentResults.length, result);
+    saveDashboardSnapshot([result], 'individual', activeDurationSeconds);
     renderResults();
     setSingleRunProgress(singleRunAlgorithm, 1);
     runState.textContent = 'COMPLETED';
     runState.style.color = 'var(--teal)';
     statusLine.textContent = t('Simulation complete. Saving experiment...');
-    saveExperimentResults([result])
+    saveExperimentResults([result], activeDurationSeconds)
         .then(saved => {
-            statusLine.textContent = `${t('Experiment')} ${saved.id.slice(0, 8)} ${t('saved.')}`;
+            if (!singleRunActive && !comparisonRunning) {
+                statusLine.textContent = `${t('Experiment')} ${saved.id.slice(0, 8)} ${t('saved.')}`;
+            }
         })
         .catch(saveError => {
-            statusLine.textContent = `${t('Run kept locally. Server save unavailable')} (${saveError.message}).`;
+            console.error('Unable to save experiment results.', saveError);
+            if (!singleRunActive && !comparisonRunning) {
+                statusLine.textContent = t('Results saved locally; server sync failed.');
+            }
         });
-    showResultsDialog();
+    if (activeDurationSeconds < SINGLE_RUN_MAX_DURATION_SECONDS) {
+        showComparisonPrompt(true);
+    }
 }
 
 function runSingleSimulation() {
@@ -596,14 +632,14 @@ function runSingleSimulation() {
     const layout = cityLayoutInput.value;
     const graph = graphForSelectedLayout();
     const scenarioDepots = graph?.depotNodes ?? depots;
-    const durationSeconds = SIMULATION_DURATION_SECONDS;
+    activeDurationSeconds = SINGLE_RUN_DURATION_SECONDS;
     const scenarioEvents = generateScenarioEvents({
         grid,
         graph,
         seed,
         courierCount,
         demandDelay: demandDelay(),
-        durationSeconds
+        durationSeconds: SINGLE_RUN_MAX_DURATION_SECONDS
     });
     state = createSimulationState({
         grid,
@@ -634,6 +670,31 @@ function runSingleSimulation() {
     draw();
 }
 
+function continueSingleSimulation() {
+    if (singleRunActive || comparisonRunning || !state.elapsed ||
+        state.elapsed >= SINGLE_RUN_MAX_DURATION_SECONDS) return;
+
+    activeDurationSeconds = SINGLE_RUN_MAX_DURATION_SECONDS;
+    singleRunAccumulator = 0;
+    previousCourierPositions = null;
+    singleRunActive = true;
+    singleRunPaused = false;
+    lastSingleRunFrame = null;
+    benchmarkMode = true;
+    singleRunControls.forEach(control => { control.disabled = true; });
+    document.querySelector('#compareButton').disabled = true;
+    playButton.innerHTML = `<span id="playIcon">||</span> ${t('Pause simulation')}`;
+    runState.textContent = 'RUNNING';
+    runState.style.color = 'var(--teal)';
+    statusLine.textContent = t('Simulation resumed.');
+    setSingleRunProgress(
+        singleRunAlgorithm,
+        Math.min(state.elapsed / activeDurationSeconds, 1)
+    );
+    updateMetrics();
+    draw();
+}
+
 async function runComparison() {
     if (comparisonRunning || singleRunActive) return;
 
@@ -647,6 +708,8 @@ async function runComparison() {
     const layout = cityLayoutInput.value;
     const scenarioGraph = graphForSelectedLayout();
     const durationSeconds = SIMULATION_DURATION_SECONDS;
+    const liveDurationSeconds = activeDurationSeconds;
+    activeDurationSeconds = durationSeconds;
     const stepMilliseconds = SIMULATION_STEP_MILLISECONDS;
     const replayStepsPerTick = layout === MANHATTAN_LAYOUT ? 12 : 4;
     const comparisonSpeed = 2.85;
@@ -675,7 +738,7 @@ async function runComparison() {
     ];
     compareButton.disabled = true;
     compareButton.textContent = t('Comparing...');
-    playButton.innerHTML = '<span id="playIcon">||</span> Pause comparison';
+    playButton.innerHTML = `<span id="playIcon">||</span> ${t('Pause comparison')}`;
     comparisonControls.forEach(control => { control.disabled = true; });
     liveState.running = false;
 
@@ -747,12 +810,16 @@ async function runComparison() {
                     statusLine.textContent = `${t('Comparison saved as experiment')} ${saved.id.slice(0, 8)}.`;
                 })
                 .catch(error => {
-                    statusLine.textContent = `${t('Comparison complete. Results kept locally; server save unavailable')} (${error.message}).`;
+                    console.error('Unable to save comparison results.', error);
+                    statusLine.textContent = t('Results saved locally; server sync failed.');
                 });
         }
     } finally {
         const wasCancelled = comparisonCancelled;
-        if (!wasCancelled) state = liveState;
+        if (!wasCancelled) {
+            state = liveState;
+            activeDurationSeconds = liveDurationSeconds;
+        }
         algorithmInput.value = liveAlgorithm;
         if (!wasCancelled) state.running = liveRunning;
         benchmarkMode = false;
@@ -763,8 +830,8 @@ async function runComparison() {
         compareButton.textContent = t('Compare strategies');
         comparisonControls.forEach(control => { control.disabled = false; });
         playButton.innerHTML = liveRunning
-            ? '<span id="playIcon">||</span> Pause simulation'
-            : '<span id="playIcon">></span> Start simulation';
+            ? `<span id="playIcon">||</span> ${t('Pause simulation')}`
+            : `<span id="playIcon">></span> ${t('Start simulation')}`;
         document.querySelector('#comparisonProgressWrap').classList.remove('active');
         updateMetrics();
         draw();
@@ -817,11 +884,11 @@ function frame(timestamp) {
             singleRunAccumulator += wallDelta * simulationSpeed;
             try {
                 while (singleRunAccumulator >= stepMilliseconds &&
-                       state.elapsed * 1000 < SIMULATION_DURATION_SECONDS * 1000) {
+                       state.elapsed * 1000 < activeDurationSeconds * 1000) {
                     previousCourierPositions = state.couriers.map(({ x, y }) => ({ x, y }));
                     advanceSimulation(state, stepMilliseconds);
                     singleRunAccumulator -= stepMilliseconds;
-                    if (state.elapsed * 1000 >= SIMULATION_DURATION_SECONDS * 1000) {
+                    if (state.elapsed * 1000 >= activeDurationSeconds * 1000) {
                         singleRunAccumulator = 0;
                         break;
                     }
@@ -829,9 +896,9 @@ function frame(timestamp) {
                 updateMetrics();
                 setSingleRunProgress(
                     singleRunAlgorithm,
-                    Math.min(state.elapsed / SIMULATION_DURATION_SECONDS, 1)
+                    Math.min(state.elapsed / activeDurationSeconds, 1)
                 );
-                if (state.elapsed >= SIMULATION_DURATION_SECONDS) finishSingleSimulation();
+                if (state.elapsed >= activeDurationSeconds) finishSingleSimulation();
             } catch (error) {
                 finishSingleSimulation(error);
             }
@@ -857,8 +924,8 @@ function toggleRunning() {
         if (comparisonCancelled) return;
         comparisonPaused = !comparisonPaused;
         playButton.innerHTML = comparisonPaused
-            ? '<span id="playIcon">></span> Resume comparison'
-            : '<span id="playIcon">||</span> Pause comparison';
+            ? `<span id="playIcon">></span> ${t('Resume comparison')}`
+            : `<span id="playIcon">||</span> ${t('Pause comparison')}`;
         statusLine.textContent = comparisonPaused ? t('Comparison paused.') : t('Comparison resumed.');
         return;
     }
@@ -874,6 +941,7 @@ function toggleRunning() {
         runState.textContent = singleRunPaused ? 'PAUSED' : 'RUNNING';
         runState.style.color = singleRunPaused ? 'var(--coral)' : 'var(--teal)';
         statusLine.textContent = t(singleRunPaused ? 'Simulation paused.' : 'Simulation resumed.');
+        if (singleRunPaused) updateSingleRunPreview();
         return;
     }
 
@@ -883,6 +951,7 @@ function toggleRunning() {
 function reset() {
     singleRunAccumulator = 0;
     previousCourierPositions = null;
+    activeDurationSeconds = SIMULATION_DURATION_SECONDS;
     if (comparisonRunning) {
         comparisonCancelled = true;
         comparisonPaused = false;
@@ -908,7 +977,7 @@ function reset() {
     });
     runState.textContent = 'PAUSED';
     runState.style.color = 'var(--coral)';
-    playButton.innerHTML = '<span id="playIcon">></span> Start simulation';
+    playButton.innerHTML = `<span id="playIcon">></span> ${t('Start simulation')}`;
     statusLine.textContent = t('New scenario ready. Start the simulation or place a request on the map.');
     updateMetrics();
     renderResults();
@@ -939,6 +1008,10 @@ cityLayoutInput.addEventListener('change', async () => {
             document.querySelector('#compareButton').disabled = false;
         }
     }
+    if (cityLayoutInput.value === MANHATTAN_LAYOUT) {
+        courierInput.value = '10';
+        document.querySelector('#courierValue').textContent = `${courierInput.value} ${t('riders')}`;
+    }
     reset();
     resizeCanvas();
 });
@@ -950,21 +1023,33 @@ courierInput.addEventListener('input', () => {
 });
 playButton.addEventListener('click', toggleRunning);
 resetButton.addEventListener('click', reset);
-document.querySelector('#recordButton').addEventListener('click', recordResult);
-const compareDialog = document.querySelector('#compareDialog');
-const compareButton = document.querySelector('#compareButton');
-compareButton.addEventListener('click', () => compareDialog.showModal());
+compareButton.addEventListener('click', () => showComparisonPrompt());
 document.querySelector('#confirmCompareButton').addEventListener('click', event => {
     event.preventDefault();
     compareDialog.close();
     runComparison();
 });
+compareDetailedResultsButton.addEventListener('click', () => {
+    sessionStorage.setItem(INDIVIDUAL_RUN_RETURN_KEY, 'individual-45');
+    compareDialog.close();
+    window.location.href = '/dashboard.html';
+});
+continueSingleRunButton.addEventListener('click', () => {
+    compareDialog.close();
+    continueSingleSimulation();
+});
 viewDetailedResultsButton.addEventListener('click', () => {
     if (showingScenarioRecommendation) {
         resultsDialog.close();
+        cityLayoutInput.focus();
+        if (typeof cityLayoutInput.showPicker === 'function') {
+            cityLayoutInput.showPicker();
+        } else {
+            cityLayoutInput.click();
+        }
         return;
     }
-    window.location.href = '/dashboard.html';
+    openDashboard();
 });
 closeResultsDialogButton.addEventListener('click', () => {
     resultsDialog.close();
@@ -1022,7 +1107,13 @@ updateCityLayoutNote();
 updateDemandValue();
 animationFrame = requestAnimationFrame(frame);
 
-if (new URLSearchParams(window.location.search).get('from') === 'dashboard') {
+const returningFromDashboard = new URLSearchParams(window.location.search).get('from') === 'dashboard';
+const dashboardReturnPrompt = sessionStorage.getItem(INDIVIDUAL_RUN_RETURN_KEY);
+if (returningFromDashboard) sessionStorage.removeItem(INDIVIDUAL_RUN_RETURN_KEY);
+
+if (returningFromDashboard && dashboardReturnPrompt === 'individual-45') {
+    showComparisonPrompt(true);
+} else if (returningFromDashboard) {
     showingScenarioRecommendation = true;
     resultsDialogEyebrow.textContent = t('KEEP EXPLORING');
     resultsDialogTitle.textContent = t('Try another scenario');

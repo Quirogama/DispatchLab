@@ -1,4 +1,4 @@
-import { t } from './i18n.js?v=20270101-18';
+import { t } from './i18n.js?v=20270102-3';
 import {
     availableDashboardViews,
     findDashboardResult,
@@ -53,6 +53,10 @@ function metric(value, digits = 0) {
 
 function renderIndividual(snapshot, result) {
     const label = labelFor(result.algorithm);
+    const hasP95DeliveryTime = result.delivered > 0 && result.p95DeliveryTime > 0;
+    const p95Hue = Math.round(
+        120 * (1 - Math.max(0, Math.min((result.p95DeliveryTime - 1800) / 1800, 1)))
+    );
     document.querySelector('#individualTitle').textContent = label;
     document.querySelector('#strategySelect').setAttribute('aria-label', t('Select strategy'));
     document.querySelector('#strategySelectWrap').hidden = snapshot.results.length < 2;
@@ -63,9 +67,9 @@ function renderIndividual(snapshot, result) {
     document.querySelector('#individualKpis').innerHTML = [
         [t('Delivered'), result.delivered, 'teal'],
         [t('Service level'), `${metric(result.serviceLevel)}%`, 'yellow'],
-        [t('P95 delivery time'), `${metric(result.p95DeliveryTime / 60, 1)}m`, 'blue']
+        [t('P95 delivery time'), `${metric(result.p95DeliveryTime / 60, 1)}m`, hasP95DeliveryTime ? 'p95' : 'blue']
     ].map(([title, value, tone]) => `
-        <article class="dashboard-kpi dashboard-kpi-${tone}">
+        <article class="dashboard-kpi dashboard-kpi-${tone}" ${tone === 'p95' ? `style="--p95-hue:${p95Hue}"` : ''}>
             <span>${escapeHtml(title)}</span><strong>${value}</strong>
         </article>
     `).join('');
@@ -139,22 +143,6 @@ function render(snapshot) {
     document.querySelector('#collectiveView').hidden = currentView !== 'collective';
     document.querySelector('#individualModeButton').classList.toggle('active', currentView === 'individual');
     document.querySelector('#collectiveModeButton').classList.toggle('active', currentView === 'collective');
-
-    const contextItems = [
-        [t('Seed'), snapshot.seed],
-        [t('City layout'), t({
-            grid: 'Grid',
-            radial: 'Radial + rings',
-            river: 'River crossings',
-            manhattan_midtown_bicycle: 'Manhattan · Midtown (bike network)'
-        }[snapshot.cityLayout] ?? 'Grid')],
-        [t('Fleet'), `${snapshot.courierCount} ${t('riders')}`],
-        [t('Duration'), `${Math.round(snapshot.durationSeconds / 60)} ${t('minutes')}`],
-        [t('Demand'), `${t(['', 'Low', 'Medium', 'High'][snapshot.demand] || 'Custom')} · ${[0, 10, 15, 30][snapshot.demand] || '?'} ${t('orders/hour')}`]
-    ];
-    document.querySelector('#dashboardContext').innerHTML = contextItems.map(([name, value]) => `
-        <span><strong>${escapeHtml(name)}</strong> ${escapeHtml(value)}</span>
-    `).join('');
 
     const result = findDashboardResult(snapshot, selectedAlgorithm);
     selectedAlgorithm = result.algorithm;

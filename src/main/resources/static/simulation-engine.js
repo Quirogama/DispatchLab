@@ -281,7 +281,8 @@ function updateCourierRating(state, courier, request) {
   const totalTime = request.deliveredAt - request.createdAt;
   const serviceTarget = Math.max(1, state.serviceTargetSeconds);
   const efficiencyPenalty = Math.min(totalTime / serviceTarget, 1) * 0.25;
-  const delayPenalty = 2 * Math.max(0, totalTime - serviceTarget) / serviceTarget;
+  const latenessRatio = Math.max(0, totalTime - serviceTarget) / serviceTarget;
+  const delayPenalty = latenessRatio > 0 ? 1 + 4 * Math.sqrt(latenessRatio) : 0;
   const orderRating = Math.max(1, Math.min(5, 5 - efficiencyPenalty - delayPenalty));
   const completed = courier.profile.completedOrders;
 

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DispatchLab | City Simulator</title>
-    <link rel="stylesheet" href="/styles.css?v=20270101-18">
+    <link rel="stylesheet" href="/styles.css?v=20270102-8">
 </head>
 <body class="simulator-page">
     <main class="shell">
@@ -101,7 +101,7 @@
                     <label class="range-row" for="demand"><span>Demand intensity</span><output id="demandValue">Medium</output></label>
                     <input id="demand" type="range" min="1" max="3" value="2">
                     <label class="range-row" for="courierCount"><span>Courier fleet</span><output id="courierValue">6 riders</output></label>
-                    <input id="courierCount" type="range" min="3" max="10" value="6">
+                    <input id="courierCount" type="range" min="3" max="12" value="6">
                 </section>
 
                 <section class="control-section metrics-section">
@@ -116,7 +116,6 @@
 
                 <section class="control-section results-section">
                     <div class="section-title"><span>05</span><h2>Results</h2></div>
-                    <button class="secondary-action record-button" id="recordButton" type="button">Record run</button>
                     <div class="export-actions">
                         <button class="secondary-action" id="exportJsonButton" type="button">Export JSON</button>
                         <button class="secondary-action" id="exportCsvButton" type="button">Export CSV</button>
@@ -132,13 +131,15 @@
 
         <footer class="footer-note"><a href="/">Back to overview</a><span>Dispatch decisions under pressure.</span></footer>
     </main>
-    <dialog class="compare-dialog" id="compareDialog">
+    <dialog class="compare-dialog" id="compareDialog" aria-labelledby="compareDialogTitle" aria-describedby="compareDialogMessage">
         <form method="dialog">
-            <p class="eyebrow">RUN COMPARISON</p>
-            <h2>Compare four strategies?</h2>
-            <p>This replays 120 simulated minutes four times using the same requests. The visual replay is accelerated and can be paused.</p>
-            <div class="dialog-actions">
-                <button class="secondary-action" value="cancel">Cancel</button>
+            <p class="eyebrow" id="compareDialogEyebrow">RUN COMPARISON</p>
+            <h2 id="compareDialogTitle">Compare four strategies?</h2>
+            <p id="compareDialogMessage">This replays 120 simulated minutes four times using the same requests. The visual replay is accelerated and can be paused.</p>
+            <div class="dialog-actions" id="compareDialogActions">
+                <button class="secondary-action" id="cancelCompareButton" value="cancel">Cancel</button>
+                <button class="secondary-action" id="continueSingleRunButton" type="button" hidden>Continue single simulation</button>
+                <button class="secondary-action" id="compareDetailedResultsButton" type="button" hidden>Detailed results</button>
                 <button class="primary-action" id="confirmCompareButton" value="confirm">Continue</button>
             </div>
         </form>
@@ -152,6 +153,6 @@
             <button class="primary-action" id="viewDetailedResultsButton" type="button">View results</button>
         </div>
     </dialog>
-    <script type="module" src="/app.js?v=20270101-9"></script>
+    <script type="module" src="/app.js?v=20270102-7"></script>
 </body>
 </html>

@@ -57,6 +57,8 @@ const translations = {
         'Start simulation': 'Start simulation',
         'Pause simulation': 'Pause simulation',
         'Resume simulation': 'Resume simulation',
+        'Pause comparison': 'Pause comparison',
+        'Resume comparison': 'Resume comparison',
         'Running selected strategy.': 'Running selected strategy.',
         'Simulation resumed.': 'Simulation resumed.',
         'Simulation complete. Saving experiment...': 'Simulation complete. Saving experiment...',
@@ -118,7 +120,6 @@ const translations = {
         'Slowest 5% delivery': 'Slowest 5% delivery',
         'Run comparison': 'Run comparison',
         'Same scenario, different dispatch rules.': 'Same scenario, different dispatch rules.',
-        'Record current result': 'Record current result',
         'Export JSON': 'Export JSON',
         'Export CSV': 'Export CSV',
         'Ready for a new scenario.': 'Ready for a new scenario.',
@@ -126,8 +127,12 @@ const translations = {
         'Dispatch decisions under pressure.': 'Dispatch decisions under pressure.',
         'Compare four strategies?': 'Compare four strategies?',
         'This replays 120 simulated minutes four times using the same requests. The visual replay is accelerated and can be paused.': 'This replays 120 simulated minutes four times using the same requests. The visual replay is accelerated and can be paused.',
+        'Now that you have seen one strategy in action, compare all four with the same orders. Each strategy simulates 120 minutes at an accelerated pace.': 'Now that you have seen one strategy in action, compare all four with the same orders. Each strategy simulates 120 minutes at an accelerated pace.',
         'Cancel': 'Cancel',
         'Continue': 'Continue',
+        'Compare four strategies': 'Compare four strategies',
+        'Continue single simulation': 'Continue single simulation',
+        'Results saved locally; server sync failed.': 'Results saved locally; server sync failed.',
         'Dispatch performance': 'Dispatch performance',
         'under pressure.': 'under pressure.',
         'Run a comparison to build your first dashboard.': 'Run a comparison to build your first dashboard.',
@@ -159,15 +164,12 @@ const translations = {
         'Comparison paused.': 'Comparison paused.',
         'Comparison resumed.': 'Comparison resumed.',
         'Run or record an experiment before exporting results.': 'Run or record an experiment before exporting results.'
-        ,'Run a scenario and record its result.': 'Run a scenario and record its result.'
         ,'Pending': 'Pending'
         ,'Experiment': 'Experiment'
         ,'saved.': 'saved.'
-        ,'Run kept locally. Server save unavailable': 'Run kept locally. Server save unavailable'
         ,'Comparing...': 'Comparing...'
         ,'Comparing': 'Comparing'
         ,'Comparison saved as experiment': 'Comparison saved as experiment'
-        ,'Comparison complete. Results kept locally; server save unavailable': 'Comparison complete. Results kept locally; server save unavailable'
         ,'Experiment exported as': 'Experiment exported as'
         ,'Each courier decides whether to accept a nearby order after a brief 20-second delay.': 'Each courier decides whether to accept a nearby order after a brief 20-second delay.'
         ,'Couriers choose orders using urgency, distance, traffic, and an incentive after a brief 10-second decision.': 'Couriers choose orders using urgency, distance, traffic, and an incentive after a brief 10-second decision.'
@@ -292,7 +294,6 @@ const translations = {
         ,'Live metrics': 'Live metrics'
         ,'On-time': 'On-time'
         ,'P95 time': 'P95 time'
-        ,'Record run': 'Record run'
         ,'Detailed results': 'Detailed results'
         ,'Ready.': 'Ready.'
         ,'same seed': 'same seed'
@@ -323,7 +324,7 @@ const translations = {
         'Every order has a destination and a deadline.': 'Cada pedido tiene un destino y un plazo.',
         'The system chooses': 'El sistema decide',
         'The app chooses a courier—not always the closest one.': 'La app elige un repartidor, que no siempre es el más cercano.',
-        'Everyone feels the result': 'Todos sienten el resultado',
+        'Everyone feels the result': 'Los pedidos se atrasan',
         'That choice affects who waits and how many more orders couriers can handle.': 'Esa decisión afecta quién espera y cuántos pedidos más puede atender la flota.',
         'All four strategies get the same orders. The only difference is how each one chooses a courier.': 'Las cuatro estrategias reciben los mismos pedidos. Lo único que cambia es cómo cada una elige al repartidor.',
         'Which strategy delivers fastest?': '¿Qué estrategia entrega más rápido?',
@@ -358,6 +359,8 @@ const translations = {
         'Start simulation': 'Iniciar simulación',
         'Pause simulation': 'Pausar simulación',
         'Resume simulation': 'Reanudar simulación',
+        'Pause comparison': 'Pausar comparación',
+        'Resume comparison': 'Reanudar comparación',
         'Running selected strategy.': 'Ejecutando la estrategia seleccionada.',
         'Simulation resumed.': 'Simulación reanudada.',
         'Simulation complete. Saving experiment...': 'Simulación completa. Guardando experimento...',
@@ -418,7 +421,6 @@ const translations = {
         'Slowest 5% delivery': 'Entrega del 5% más lento',
         'Run comparison': 'Ejecutar comparación',
         'Same scenario, different dispatch rules.': 'Mismo escenario, distintas reglas de despacho.',
-        'Record current result': 'Guardar resultado actual',
         'Export JSON': 'Exportar JSON',
         'Export CSV': 'Exportar CSV',
         'Ready for a new scenario.': 'Listo para un nuevo escenario.',
@@ -426,8 +428,12 @@ const translations = {
         'Dispatch decisions under pressure.': 'Decisiones de despacho bajo presión.',
         'Compare four strategies?': '¿Comparar cuatro estrategias?',
         'This replays 120 simulated minutes four times using the same requests. The visual replay is accelerated and can be paused.': 'Esto reproduce 120 minutos simulados cuatro veces usando los mismos pedidos. La reproducción visual está acelerada y puede pausarse.',
+        'Now that you have seen one strategy in action, compare all four with the same orders. Each strategy simulates 120 minutes at an accelerated pace.': 'Ahora que viste una estrategia en acción, compara las cuatro con los mismos pedidos. Cada una simula 120 minutos en una reproducción acelerada.',
         'Cancel': 'Cancelar',
         'Continue': 'Continuar',
+        'Compare four strategies': 'Comparar cuatro estrategias',
+        'Continue single simulation': 'Continuar simulación individual',
+        'Results saved locally; server sync failed.': 'Resultados guardados localmente; no se pudieron sincronizar con el servidor.',
         'Dispatch performance': 'Rendimiento del despacho',
         'under pressure.': 'bajo presión.',
         'Run a comparison to build your first dashboard.': 'Ejecuta una comparación para crear tu primer dashboard.',
@@ -459,15 +465,12 @@ const translations = {
         'Comparison paused.': 'Comparación pausada.',
         'Comparison resumed.': 'Comparación reanudada.',
         'Run or record an experiment before exporting results.': 'Ejecuta o guarda un experimento antes de exportar resultados.'
-        ,'Run a scenario and record its result.': 'Ejecuta un escenario y guarda su resultado.'
         ,'Pending': 'Pendientes'
         ,'Experiment': 'Experimento'
         ,'saved.': 'guardado.'
-        ,'Run kept locally. Server save unavailable': 'Ejecución conservada localmente. Servidor no disponible'
         ,'Comparing...': 'Comparando...'
         ,'Comparing': 'Comparando'
         ,'Comparison saved as experiment': 'Comparación guardada como experimento'
-        ,'Comparison complete. Results kept locally; server save unavailable': 'Comparación completa. Resultados locales; servidor no disponible'
         ,'Experiment exported as': 'Experimento exportado como'
         ,'Each courier decides whether to accept a nearby order after a brief 20-second delay.': 'Cada repartidor decide si acepta un pedido cercano tras una espera breve de 20 segundos.'
         ,'Couriers choose orders using urgency, distance, traffic, and an incentive after a brief 10-second decision.': 'Los repartidores eligen pedidos según urgencia, distancia, tráfico e incentivo tras decidir en 10 segundos.'
@@ -597,7 +600,6 @@ const translations = {
         ,'Live metrics': 'Métricas en vivo'
         ,'On-time': 'A tiempo'
         ,'P95 time': 'Tiempo P95'
-        ,'Record run': 'Guardar ejecución'
         ,'Detailed results': 'Resultados detallados'
         ,'Ready.': 'Listo.'
         ,'same seed': 'misma semilla'

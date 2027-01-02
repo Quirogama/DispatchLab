@@ -436,7 +436,7 @@ test('first available dispatches immediately on reproducible routes that ignore 
   assert.equal(state.delivered, 1);
 });
 
-test('courier ratings penalize late deliveries more than slower on-time deliveries', () => {
+test('courier ratings sharply penalize late deliveries', () => {
   const runDelivery = (traffic) => {
     const state = createSimulationState({
       seed: 42,
@@ -475,6 +475,7 @@ test('courier ratings penalize late deliveries more than slower on-time deliveri
 
   assert.ok(onTimeRating >= 4.75);
   assert.ok(lateRating < onTimeRating - 0.1, `${onTimeRating} on-time vs ${lateRating} late`);
+  assert.ok(lateRating <= 3.5, `${lateRating} should reflect a missed service target`);
 });
 
 test('scenario events are deterministic for the same seed', () => {
