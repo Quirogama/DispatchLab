@@ -123,13 +123,14 @@ input[type='range'] { accent-color: var(--teal); cursor: pointer; width: 100%; }
 .simulation-panel { padding: clamp(18px, 2.2vw, 28px); }
 .board-wrap { min-height: 0; }
 .simulator-page canvas { aspect-ratio: 15 / 5.25; }
-.control-panel { align-items: start; display: grid; gap: 0 24px; grid-template-columns: minmax(190px, 1.15fr) minmax(190px, 1.15fr) minmax(270px, 1.7fr); padding: 24px 30px; }
-.simulator-page .control-panel { gap: 0 20px; padding: 18px 22px; }
+.control-panel { align-items: start; display: grid; gap: 0 24px; grid-template-columns: minmax(170px, .9fr) minmax(230px, 1.1fr) minmax(245px, 1.1fr) minmax(250px, 1.3fr); padding: 24px 30px; }
+.simulator-page .control-panel { gap: 0 18px; padding: 14px 22px; }
 .control-panel .control-section { margin: 0; min-width: 0; padding: 0 0 18px; }
-.simulator-page .control-panel .control-section { padding-bottom: 12px; }
-.control-panel .algorithm-section, .control-panel .scenario-section, .control-panel .metrics-section, .control-panel .results-section { border-bottom: 0; }
+.simulator-page .control-panel .control-section { padding-bottom: 6px; }
+.simulator-page .control-panel select { padding: 9px 34px 9px 10px; }
+.control-panel .algorithm-section, .control-panel .scenario-section, .control-panel .scenario-range-section, .control-panel .metrics-section, .control-panel .results-section { border-bottom: 0; }
 .control-panel .section-title { margin-bottom: 14px; }
-.simulator-page .control-panel .section-title { margin-bottom: 10px; }
+.simulator-page .control-panel .section-title { margin-bottom: 8px; }
 .simulator-page .control-panel h2 { font-size: 17px; }
 .simulator-page .control-panel .metric { padding-bottom: 7px; }
 .simulator-page .control-panel .metric span { margin-bottom: 4px; }
@@ -175,13 +176,50 @@ input[type='range'] { accent-color: var(--teal); cursor: pointer; width: 100%; }
     .control-panel .status-line { margin-top: 16px; }
 }
 
-/* Compact simulator results and full-page analysis dashboard */
-.simulator-page .control-panel { grid-template-areas: "algorithm scenario metrics" "results results results" "status status status"; }
+/* Keep all simulator controls on one compact row on wide screens. */
+.simulator-page .control-panel {
+    grid-template-areas:
+        "algorithm scenario scenario-ranges metrics"
+        "results results results results"
+        "status status status status";
+}
 .simulator-page .algorithm-section { grid-area: algorithm; }
+.simulator-page .algorithm-section .seed-row { margin: 6px 0 0; }
 .simulator-page .scenario-section { grid-area: scenario; }
+.simulator-page .scenario-range-section { grid-area: scenario-ranges; }
 .simulator-page .metrics-section { grid-area: metrics; }
 .simulator-page .results-section { grid-area: results; }
 .simulator-page .status-line { grid-area: status; }
+.simulator-page .scenario-section {
+    align-content: start;
+    column-gap: 8px;
+    display: grid;
+    grid-template-columns: minmax(72px, auto) minmax(0, 1fr);
+    row-gap: 6px;
+}
+.simulator-page .scenario-section .section-title,
+.simulator-page .scenario-section .comparison-note,
+.simulator-page .scenario-section .city-data-attribution,
+.simulator-page .scenario-section .seed-row { grid-column: 1 / -1; }
+.simulator-page .scenario-section .range-row { align-self: center; margin: 0; }
+.simulator-page .scenario-section .comparison-note { font-size: 10px; grid-row: auto; line-height: 1.35; margin: 0; }
+.simulator-page .scenario-section .city-data-attribution { margin: 0; }
+.simulator-page .scenario-section .seed-row { margin: 0; }
+.simulator-page .scenario-range-section { display: grid; row-gap: 2px; }
+.simulator-page .scenario-range-section .range-row { font-size: 11px; margin: 0; }
+.simulator-page .scenario-range-section input[type='range'] { margin: 0; }
+.simulator-page .scenario-range-section label[for='courierCount'] { margin-top: 7px; }
+.simulator-page .metrics-section { padding-bottom: 6px; }
+.simulator-page .results-section { padding-top: 12px; }
+.layout-kind { border: 1px solid var(--teal); color: var(--teal); font: 500 9px 'DM Mono', monospace; letter-spacing: .06em; padding: 2px 4px; }
+.layout-kind[data-source='osm'] { border-color: var(--blue); color: var(--blue); }
+.simulator-page #cityLayout[data-source='simulated'] { border-color: var(--teal); }
+.simulator-page #cityLayout[data-source='osm'] { border-color: var(--blue); color: var(--blue); }
+.simulator-page #cityLayout optgroup { font-style: normal; font-weight: 600; }
+.simulator-page #cityLayout optgroup.simulated-layouts { color: var(--teal); }
+.simulator-page #cityLayout optgroup.osm-layout { color: var(--blue); }
+.simulator-page #cityLayout option.simulated-layout-option { color: var(--teal); }
+.simulator-page #cityLayout option.osm-layout-option { color: var(--blue); font-weight: 600; }
 .simulator-page .results-section { display: block; padding-top: 18px; }
 .simulator-page .results-section .section-title { display: inline-flex; margin: 0 18px 10px 0; }
 .simulator-page .results-section .comparison-note { display: inline-block; margin: 0 0 10px; }
@@ -196,6 +234,17 @@ input[type='range'] { accent-color: var(--teal); cursor: pointer; width: 100%; }
 .simulator-page .results-section .record-button { float: none; grid-column: 2; grid-row: 1; justify-self: end; margin: 0 0 10px; }
 .simulator-page .results-section .export-actions { grid-column: 2; grid-row: 2; justify-self: end; margin-bottom: 14px; }
 .simulator-page .results-section .results-list { grid-column: 1 / -1; grid-row: 3; }
+.simulator-page .results-section {
+    align-items: center;
+    gap: 0 12px;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    padding-top: 10px;
+}
+.simulator-page .results-section .section-title { grid-row: 1; margin: 0; }
+.simulator-page .results-section .record-button { grid-row: 1; justify-self: start; margin: 0; min-height: 36px; padding: 9px 12px; }
+.simulator-page .results-section .export-actions { grid-column: 3; grid-row: 1; margin: 0; }
+.simulator-page .results-section .results-list { grid-row: 2; margin-top: 10px; }
+.simulator-page .results-section .results-list:empty { display: none; }
 .simulator-page .results-section .results-list[hidden] { display: none; }
 
 .dashboard-page { background: var(--paper); }
@@ -920,5 +969,57 @@ input[type='range'] { accent-color: var(--teal); cursor: pointer; width: 100%; }
 
     .dispatch-flow small {
         max-width: 130px;
+    }
+}
+
+@media (max-width: 1120px) {
+    .simulator-page .control-panel {
+        grid-template-areas:
+            "algorithm scenario-ranges"
+            "scenario scenario"
+            "metrics metrics"
+            "results results"
+            "status status";
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .simulator-page .metrics-section {
+        padding-top: 18px;
+    }
+}
+
+@media (max-width: 560px) {
+    .simulator-page .simulation-panel .control-actions {
+        flex-wrap: wrap;
+    }
+
+    .simulator-page .simulation-panel .control-actions button {
+        flex: 1 1 100%;
+        min-width: 0;
+        white-space: normal;
+    }
+
+    .simulator-page .simulation-panel .control-actions .primary-action,
+    .simulator-page .simulation-panel .control-actions .secondary-action {
+        min-width: 0;
+    }
+
+    .simulator-page .control-panel {
+        display: block;
+    }
+
+    .simulator-page .scenario-range-section {
+        display: block;
+    }
+
+    .simulator-page .control-panel .control-section {
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 20px;
+        padding-bottom: 20px;
+    }
+
+    .simulator-page .results-section {
+        border-top: 0;
+        display: block;
     }
 }

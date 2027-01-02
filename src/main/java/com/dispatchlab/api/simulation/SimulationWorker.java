@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.messaging.handler.annotation.Header;
+import org.springframework.lang.NonNull;
 
 import java.io.File;
 import java.net.InetAddress;
@@ -55,7 +56,7 @@ public class SimulationWorker {
         RabbitTemplate rabbitTemplate,
         @Value("${dispatchlab.simulation.timeout-seconds:300}") long timeoutSeconds,
         @Value("${dispatchlab.simulation.max-attempts:3}") int maxAttempts,
-        PlatformTransactionManager transactionManager
+        @NonNull PlatformTransactionManager transactionManager
     ) throws Exception {
         this.jobRepository = jobRepository;
         this.experimentRepository = experimentRepository;

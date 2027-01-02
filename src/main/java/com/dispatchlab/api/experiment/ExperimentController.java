@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/experiments")
@@ -25,8 +26,11 @@ public class ExperimentController {
     @PostMapping
     public ResponseEntity<ExperimentResponse> create(@Valid @RequestBody CreateExperimentRequest request) {
         var experiment = service.create(request);
-        return ResponseEntity.created(
+        var location = Objects.requireNonNull(
             java.net.URI.create("/api/experiments/" + experiment.id())
+        );
+        return ResponseEntity.created(
+            location
         ).body(experiment);
     }
 

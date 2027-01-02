@@ -438,7 +438,7 @@ public class JdbcSimulationJobRepository implements SimulationJobRepository {
             return updated == 1;
         }
 
-        int updated = jdbcTemplate.update(
+        jdbcTemplate.update(
             """
             UPDATE simulation_jobs
             SET status = 'QUEUED',
@@ -457,11 +457,12 @@ public class JdbcSimulationJobRepository implements SimulationJobRepository {
 
     @Override
     public int countByStatus(String status) {
-        return jdbcTemplate.queryForObject(
+        Integer count = jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM simulation_jobs WHERE status = ?",
             Integer.class,
             status
         );
+        return count == null ? 0 : count;
     }
 
     private SimulationJob map(ResultSet resultSet) throws SQLException {

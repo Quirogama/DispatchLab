@@ -5,7 +5,7 @@ A lightweight urban dispatch simulation for testing routing, congestion, and rea
 ## Stack
 
 - Java 25
-- Spring Boot 3.5.5
+- Spring Boot 3.5.16
 - Maven
 - Docker
 

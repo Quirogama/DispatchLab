@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.Objects;
 import java.util.UUID;
 
 @RestController
@@ -30,8 +31,12 @@ public class SimulationJobController {
         @Size(max = 128) String idempotencyKey
     ) {
         var job = service.submit(request, idempotencyKey);
+        URI location = Objects.requireNonNull(
+            URI.create("/api/v1/simulation-jobs/" + job.id()),
+            "Simulation job location must not be null"
+        );
         return ResponseEntity.accepted()
-            .location(URI.create("/api/v1/simulation-jobs/" + job.id()))
+            .location(location)
             .body(job);
     }
 

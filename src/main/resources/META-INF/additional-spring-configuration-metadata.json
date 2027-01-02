@@ -1,0 +1,39 @@
+{
+  "properties": [
+    {
+      "name": "dispatchlab.worker.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Enables the distributed simulation worker."
+    },
+    {
+      "name": "dispatchlab.simulation.timeout-seconds",
+      "type": "java.lang.Long",
+      "description": "Maximum duration allowed for a Node.js simulation process."
+    },
+    {
+      "name": "dispatchlab.simulation.lease-seconds",
+      "type": "java.lang.Integer",
+      "description": "Lease duration for simulation jobs."
+    },
+    {
+      "name": "dispatchlab.simulation.max-attempts",
+      "type": "java.lang.Integer",
+      "description": "Maximum worker attempts before a job becomes terminal."
+    },
+    {
+      "name": "dispatchlab.security.anonymous-rate-limit",
+      "type": "java.lang.Integer",
+      "description": "Maximum anonymous submissions in the configured time window."
+    },
+    {
+      "name": "dispatchlab.security.anonymous-rate-window-seconds",
+      "type": "java.lang.Integer",
+      "description": "Anonymous submission rate-window duration in seconds."
+    },
+    {
+      "name": "dispatchlab.security.max-concurrent-submissions",
+      "type": "java.lang.Integer",
+      "description": "Maximum concurrent anonymous submissions per process."
+    }
+  ]
+}

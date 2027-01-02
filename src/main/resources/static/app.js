@@ -6,7 +6,7 @@ import {
     toNodeKey
 } from './dispatch-logic.js?v=20270101-1';
 import { calculateMetrics, summarizeRun } from './metrics.js?v=20261230-1';
-import { t } from './i18n.js?v=20270101-1';
+import { t } from './i18n.js?v=20270101-5';
 import {
     addSimulationRequest,
     advanceSimulation,
@@ -30,6 +30,12 @@ const reportButton = document.querySelector('#reportButton');
 const runState = document.querySelector('#runState');
 const statusLine = document.querySelector('#statusLine');
 const resultsDialog = document.querySelector('#resultsDialog');
+const resultsDialogEyebrow = document.querySelector('#resultsDialogEyebrow');
+const resultsDialogTitle = document.querySelector('#resultsDialogTitle');
+const resultsDialogMessage = document.querySelector('#resultsDialogMessage');
+const closeResultsDialogButton = document.querySelector('#closeResultsDialogButton');
+const viewDetailedResultsButton = document.querySelector('#viewDetailedResultsButton');
+let showingScenarioRecommendation = false;
 const singleRunControls = [
     algorithmInput,
     cityLayoutInput,
@@ -138,6 +144,11 @@ function canvasRatio() {
 
 function updateCityLayoutNote() {
     const manhattanSelected = cityLayoutInput.value === MANHATTAN_LAYOUT;
+    const layoutSource = manhattanSelected ? 'osm' : 'simulated';
+    cityLayoutInput.dataset.source = layoutSource;
+    const layoutKind = document.querySelector('#cityLayoutKind');
+    layoutKind.textContent = t(manhattanSelected ? 'OSM' : 'SIM');
+    layoutKind.dataset.source = layoutSource;
     document.querySelector('#cityLayoutNote').textContent = t(manhattanSelected
         ? 'Manhattan’s OSM bike network, Citi Bike e-bike speed proxies and an NYC DOT vehicle-speed snapshot inform the map; order demand and minute-to-minute traffic variation are simulated.'
         : 'Synthetic city layouts use generic street and traffic assumptions.');
@@ -948,11 +959,24 @@ document.querySelector('#confirmCompareButton').addEventListener('click', event 
     compareDialog.close();
     runComparison();
 });
-document.querySelector('#viewDetailedResultsButton').addEventListener('click', () => {
+viewDetailedResultsButton.addEventListener('click', () => {
+    if (showingScenarioRecommendation) {
+        resultsDialog.close();
+        return;
+    }
     window.location.href = '/dashboard.html';
 });
-document.querySelector('#closeResultsDialogButton').addEventListener('click', () => {
+closeResultsDialogButton.addEventListener('click', () => {
     resultsDialog.close();
+});
+resultsDialog.addEventListener('close', () => {
+    if (!showingScenarioRecommendation) return;
+    showingScenarioRecommendation = false;
+    resultsDialogEyebrow.textContent = t('SIMULATION COMPLETE');
+    resultsDialogTitle.textContent = t('See detailed results?');
+    resultsDialogMessage.textContent = t('Review this run or compare strategies in the dashboard.');
+    closeResultsDialogButton.textContent = t('Not now');
+    viewDetailedResultsButton.textContent = t('View results');
 });
 exportJsonButton.addEventListener('click', () => downloadExperimentResults('json'));
 exportCsvButton.addEventListener('click', () => downloadExperimentResults('csv'));
@@ -998,3 +1022,13 @@ updateCityLayoutNote();
 updateDemandValue();
 document.addEventListener('dispatchlab:theme', draw);
 animationFrame = requestAnimationFrame(frame);
+
+if (new URLSearchParams(window.location.search).get('from') === 'dashboard') {
+    showingScenarioRecommendation = true;
+    resultsDialogEyebrow.textContent = t('KEEP EXPLORING');
+    resultsDialogTitle.textContent = t('Try another scenario');
+    resultsDialogMessage.textContent = t('Changing the city, demand, or courier fleet can change which strategy works best. Run another comparison to see how dispatch decisions respond.');
+    viewDetailedResultsButton.textContent = t('Explore another scenario');
+    resultsDialog.showModal();
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.hash}`);
+}

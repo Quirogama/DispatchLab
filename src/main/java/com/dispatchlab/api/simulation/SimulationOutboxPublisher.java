@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.concurrent.TimeUnit;
 import java.util.UUID;
+import java.util.Objects;
 
 @Component
 public class SimulationOutboxPublisher {
@@ -27,15 +28,23 @@ public class SimulationOutboxPublisher {
         repository.reclaimStaleOutbox(300);
         for (var event : repository.findPendingOutbox(20)) {
             if (!repository.claimOutbox(event.id(), publisherId)) continue;
-            var correlation = new CorrelationData(event.id().toString());
+            var correlation = new CorrelationData(
+                Objects.requireNonNull(
+                    Objects.requireNonNull(event.id(), "Outbox event id must not be null").toString(),
+                    "Correlation id must not be null"
+                )
+            );
             try {
                 rabbitTemplate.convertAndSend(
                     SimulationRabbitConfig.EXCHANGE,
-                    event.routingKey(),
-                    event.payload(),
+                    Objects.requireNonNull(event.routingKey(), "Outbox routing key must not be null"),
+                    Objects.requireNonNull(event.payload(), "Outbox payload must not be null"),
                     correlation
                 );
-                var confirm = correlation.getFuture().get(5, TimeUnit.SECONDS);
+                var confirm = Objects.requireNonNull(
+                    correlation.getFuture().get(5, TimeUnit.SECONDS),
+                    "Broker confirmation must not be null"
+                );
                 if (!confirm.isAck()) {
                     throw new IllegalStateException(
                         confirm.getReason() == null

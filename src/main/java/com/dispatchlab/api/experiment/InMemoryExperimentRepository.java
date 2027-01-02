@@ -25,7 +25,10 @@ public class InMemoryExperimentRepository implements ExperimentRepository {
     @Override
     public List<ExperimentResponse> findAll(int limit) {
         return experiments.values().stream()
-            .sorted(Comparator.comparing(ExperimentResponse::createdAt).reversed())
+            .sorted(Comparator.comparing(
+                (ExperimentResponse experiment) -> experiment.createdAt(),
+                Comparator.naturalOrder()
+            ).reversed())
             .map(this::copy)
             .limit(limit)
             .toList();

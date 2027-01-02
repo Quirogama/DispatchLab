@@ -7,18 +7,18 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import com.dispatchlab.api.simulation.SimulationJobRepository;
 import com.dispatchlab.api.simulation.SimulationJob;
 import java.time.Instant;
 
 import java.util.UUID;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -43,7 +43,7 @@ class DispatchLabApplicationTests {
     @Autowired
     private SimulationJobRepository jobRepository;
 
-    @MockBean
+    @MockitoBean
     private RabbitTemplate rabbitTemplate;
 
     @Test
@@ -98,12 +98,17 @@ class DispatchLabApplicationTests {
             .andExpect(status().isCreated())
             .andExpect(header().exists("Location"))
             .andExpect(jsonPath("$.id").isNotEmpty())
-            .andExpect(jsonPath("$.results", hasSize(1)))
+            .andExpect(jsonPath("$.results.length()").value(1))
             .andReturn();
 
-        var id = UUID.fromString(
-            com.jayway.jsonpath.JsonPath.read(result.getResponse().getContentAsString(), "$.id")
+        String idValue = Objects.requireNonNull(
+            com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(),
+                "$.id"
+            ).toString(),
+            "Experiment id must not be null"
         );
+        var id = UUID.fromString(idValue);
 
         mockMvc.perform(get("/api/experiments/{id}", id))
             .andExpect(status().isOk())
@@ -112,7 +117,7 @@ class DispatchLabApplicationTests {
 
         mockMvc.perform(get("/api/experiments").param("limit", "1"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$", hasSize(1)));
+            .andExpect(jsonPath("$.length()").value(1));
     }
 
     @Test
@@ -124,7 +129,7 @@ class DispatchLabApplicationTests {
                     """))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.message").value("Request validation failed"))
-            .andExpect(jsonPath("$.details", hasSize(2)));
+            .andExpect(jsonPath("$.details.length()").value(2));
     }
 
     @Test
@@ -237,7 +242,10 @@ class DispatchLabApplicationTests {
               "stepMilliseconds": 2000
             }
             """;
-        var secondPayload = firstPayload.replace("\"courierCount\": 6", "\"courierCount\": 7");
+        var secondPayload = Objects.requireNonNull(
+            firstPayload.replace("\"courierCount\": 6", "\"courierCount\": 7"),
+            "Modified test payload must not be null"
+        );
 
         mockMvc.perform(post("/api/v1/simulation-jobs")
                 .header("Idempotency-Key", "conflict-test")
@@ -393,11 +401,12 @@ class DispatchLabApplicationTests {
         var reclaimed = jobRepository.findById(id).orElseThrow();
         assertEquals("QUEUED", reclaimed.status());
         assertEquals(2, reclaimed.leaseEpoch());
-        assertTrue(jdbcTemplate.queryForObject(
+        Integer outboxCount = jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM simulation_outbox WHERE job_id = ? AND status = 'PENDING'",
             Integer.class,
             id.toString()
-        ) >= 1);
+        );
+        assertTrue(outboxCount != null && outboxCount >= 1);
     }
 
     @Test

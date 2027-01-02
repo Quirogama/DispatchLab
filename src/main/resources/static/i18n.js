@@ -45,6 +45,7 @@ const translations = {
         'Measurable outcomes.': 'Measurable outcomes.',
         'Open analysis dashboard': 'Open analysis dashboard',
         'Back to simulator': 'Back to simulator',
+        'Ready to explore further? Try another scenario by changing the city layout, demand, or courier fleet, then compare the results.': 'Ready to explore further? Try another scenario by changing the city layout, demand, or courier fleet, then compare the results.',
         'Export analysis': 'Export analysis',
         'Open simulator': 'Open simulator',
         'Run another scenario': 'Run another scenario',
@@ -81,8 +82,17 @@ const translations = {
         'Naive: first available courier': 'Naive: first available courier',
         'Traffic-aware assignment': 'Traffic-aware assignment',
         'Scenario': 'Scenario',
+        'Demand & fleet': 'Demand & fleet',
         'Scenario seed': 'Scenario seed',
         'City layout': 'City layout',
+        'Simulated layouts': 'Simulated layouts',
+        'OSM street network': 'OSM street network',
+        'SIM': 'SIM',
+        'OSM': 'OSM',
+        'KEEP EXPLORING': 'KEEP EXPLORING',
+        'Try another scenario': 'Try another scenario',
+        'Changing the city, demand, or courier fleet can change which strategy works best. Run another comparison to see how dispatch decisions respond.': 'Changing the city, demand, or courier fleet can change which strategy works best. Run another comparison to see how dispatch decisions respond.',
+        'Explore another scenario': 'Explore another scenario',
         'Grid': 'Grid',
         'Radial + rings': 'Radial + rings',
         'River crossings': 'River crossings',
@@ -339,6 +349,7 @@ const translations = {
         'Measurable outcomes.': 'Resultados medibles.',
         'Open analysis dashboard': 'Abrir dashboard de análisis',
         'Back to simulator': 'Volver al simulador',
+        'Ready to explore further? Try another scenario by changing the city layout, demand, or courier fleet, then compare the results.': '¿Quieres seguir explorando? Prueba otro escenario cambiando la forma de la ciudad, la demanda o la flota de repartidores y compara los resultados.',
         'Export analysis': 'Exportar análisis',
         'Run another scenario': 'Ejecutar otro escenario',
         'City board': 'Panel de la ciudad',
@@ -373,8 +384,17 @@ const translations = {
         'Naive: first available courier': 'Ingenua: primer repartidor disponible',
         'Traffic-aware assignment': 'Asignación sensible al tráfico',
         'Scenario': 'Escenario',
+        'Demand & fleet': 'Demanda y flota',
         'Scenario seed': 'Semilla del escenario',
         'City layout': 'Forma de la ciudad',
+        'Simulated layouts': 'Diseños simulados',
+        'OSM street network': 'Red vial OSM',
+        'SIM': 'SIM',
+        'OSM': 'OSM',
+        'KEEP EXPLORING': 'SIGUE EXPLORANDO',
+        'Try another scenario': 'Prueba otro escenario',
+        'Changing the city, demand, or courier fleet can change which strategy works best. Run another comparison to see how dispatch decisions respond.': 'Cambiar la ciudad, la demanda o la flota puede cambiar cuál estrategia funciona mejor. Ejecuta otra comparación para ver cómo responden las decisiones de despacho.',
+        'Explore another scenario': 'Explorar otro escenario',
         'Grid': 'Cuadrícula',
         'Radial + rings': 'Radial y anillos',
         'River crossings': 'Cruces sobre el río',
@@ -639,6 +659,9 @@ export function applyLanguage(language = currentLanguage) {
     localStorage.setItem(languageKey, currentLanguage);
     document.documentElement.lang = currentLanguage;
     replaceTextNodes(document.body);
+    document.querySelectorAll('[data-i18n-label]').forEach(element => {
+        element.setAttribute('label', t(element.dataset.i18nLabel));
+    });
     updateControls();
     document.dispatchEvent(new CustomEvent('dispatchlab:language', { detail: currentLanguage }));
 }

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DispatchLab | City Simulator</title>
-    <link rel="stylesheet" href="/styles.css?v=20261231-2">
+    <link rel="stylesheet" href="/styles.css?v=20270101-13">
 </head>
 <body class="simulator-page">
     <main class="shell">
@@ -77,20 +77,28 @@
                         <option value="self_selection">Self-selection strategy</option>
                         <option value="traffic">Traffic-aware strategy</option>
                     </select>
+                    <label class="seed-row" for="seed"><span>Scenario seed</span><input id="seed" type="number" min="0" step="1" value="58"></label>
                 </section>
 
                 <section class="control-section scenario-section">
-                    <div class="section-title"><span>02</span><h2>Scenario</h2></div>
-                    <label class="range-row" for="cityLayout"><span>City layout</span></label>
+                    <div class="section-title"><span>02</span><h2 id="scenarioTitle">Scenario</h2></div>
+                    <label class="range-row" for="cityLayout"><span>City layout</span><span class="layout-kind" id="cityLayoutKind">SIM</span></label>
                     <select id="cityLayout">
-                        <option value="grid" selected>Grid</option>
-                        <option value="radial">Radial + rings</option>
-                        <option value="river">River crossings</option>
-                        <option value="manhattan_midtown_bicycle">Manhattan · Midtown (bike network)</option>
+                        <optgroup label="Simulated layouts" data-i18n-label="Simulated layouts" class="simulated-layouts">
+                            <option value="grid" selected class="simulated-layout-option">Grid</option>
+                            <option value="radial" class="simulated-layout-option">Radial + rings</option>
+                            <option value="river" class="simulated-layout-option">River crossings</option>
+                        </optgroup>
+                        <optgroup label="OSM street network" data-i18n-label="OSM street network" class="osm-layout">
+                            <option value="manhattan_midtown_bicycle" class="osm-layout-option">Manhattan · Midtown (bike network)</option>
+                        </optgroup>
                     </select>
                     <p class="comparison-note" id="cityLayoutNote"></p>
                     <a class="city-data-attribution" id="bikeDataAttribution" href="https://citibikenyc.com/system-data" target="_blank" rel="noopener" hidden>Citi Bike System Data · November 2026</a>
-                    <label class="seed-row" for="seed"><span>Scenario seed</span><input id="seed" type="number" min="0" step="1" value="58"></label>
+                </section>
+
+                <section class="control-section scenario-range-section" aria-labelledby="workloadTitle">
+                    <div class="section-title"><span>03</span><h2 id="workloadTitle">Demand &amp; fleet</h2></div>
                     <label class="range-row" for="demand"><span>Demand intensity</span><output id="demandValue">Medium</output></label>
                     <input id="demand" type="range" min="1" max="3" value="2">
                     <label class="range-row" for="courierCount"><span>Courier fleet</span><output id="courierValue">6 riders</output></label>
@@ -98,7 +106,7 @@
                 </section>
 
                 <section class="control-section metrics-section">
-                    <div class="section-title"><span>03</span><h2>Live metrics</h2></div>
+                    <div class="section-title"><span>04</span><h2>Live metrics</h2></div>
                     <div class="metrics-grid">
                         <div class="metric"><span>Delivered</span><strong id="delivered">0</strong></div>
                         <div class="metric"><span>Waiting</span><strong id="waiting">0</strong></div>
@@ -108,7 +116,7 @@
                 </section>
 
                 <section class="control-section results-section">
-                    <div class="section-title"><span>04</span><h2>Results</h2></div>
+                    <div class="section-title"><span>05</span><h2>Results</h2></div>
                     <button class="secondary-action record-button" id="recordButton" type="button">Record run</button>
                     <div class="export-actions">
                         <button class="secondary-action" id="exportJsonButton" type="button">Export JSON</button>
@@ -136,15 +144,15 @@
             </div>
         </form>
     </dialog>
-    <dialog class="results-dialog" id="resultsDialog" aria-labelledby="resultsDialogTitle">
-        <p class="eyebrow">SIMULATION COMPLETE</p>
+    <dialog class="results-dialog" id="resultsDialog" aria-labelledby="resultsDialogTitle" aria-describedby="resultsDialogMessage">
+        <p class="eyebrow" id="resultsDialogEyebrow">SIMULATION COMPLETE</p>
         <h2 id="resultsDialogTitle">See detailed results?</h2>
-        <p>Review this run or compare strategies in the dashboard.</p>
+        <p id="resultsDialogMessage">Review this run or compare strategies in the dashboard.</p>
         <div class="dialog-actions">
             <button class="secondary-action" id="closeResultsDialogButton" type="button">Not now</button>
             <button class="primary-action" id="viewDetailedResultsButton" type="button">View results</button>
         </div>
     </dialog>
-    <script type="module" src="/app.js?v=20270101-4"></script>
+    <script type="module" src="/app.js?v=20270101-7"></script>
 </body>
 </html>

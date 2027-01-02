@@ -1,6 +1,10 @@
 spring:
   application:
     name: dispatchlab
+  servlet:
+    multipart:
+      max-request-size: ${DISPATCHLAB_MAX_REQUEST_SIZE:1MB}
+      max-file-size: ${DISPATCHLAB_MAX_REQUEST_SIZE:1MB}
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/dispatchlab}
     username: ${DB_USERNAME:dispatchlab}
@@ -24,12 +28,7 @@ spring:
 server:
   port: ${PORT:8080}
   tomcat:
-    max-http-post-size: ${DISPATCHLAB_MAX_HTTP_POST_SIZE:1048576}
-
-  servlet:
-    multipart:
-      max-request-size: ${DISPATCHLAB_MAX_REQUEST_SIZE:1MB}
-      max-file-size: ${DISPATCHLAB_MAX_REQUEST_SIZE:1MB}
+    max-http-form-post-size: ${DISPATCHLAB_MAX_HTTP_POST_SIZE:1048576}
 
 dispatchlab:
   worker:
